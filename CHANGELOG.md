@@ -6,13 +6,21 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.5.1-zh.1] - 2026-11-28
+## [0.5.2-zh.1] - 2026-11-29
+本版为简体中文汉化版，基于上游 v0.5.2（MIT，非官方 fork）。
 
-本版为简体中文汉化版，基于上游 v0.5.1（MIT，非官方 fork，未改动任何下载逻辑）。
+- 由 upstream-watch 自动重放 tools/apply-zh.py 的既有文案映射
+- 上游本版新增界面可能仍有英文残留，请按 docs/SYNC-zh-CN.md 第二节补译
 
-- 汉化：上游 0.5.0 / 0.5.1 新增界面与提示全部中文化 —— 设置 > 常规 > 开机启动、任务栏按钮上的下载进度、界面缩放（整页缩放）、扩展弹窗的「改为通过端口连接」（端口 / 密钥 / 保存并测试）及其提示
-- 汉化：扩展在端口优先转交、提权应用场景下的状态与错误文案，以及下载窗口、通知、托盘菜单中的新增文案
-- 保持：分类目录名 `Video / Music / Programs / Compressed / Documents / Images / Other` 不译；扩展中参与字符串比较的标签值与显示文案同步；`tauri.conf.json` 的 identifier 仍为 `com.swiftdl.app.cn`
+
+## [0.5.2] - 2026-11-29
+
+### Fixed
+- **The update banner's buttons didn't respond when the download list was
+  empty** (#20). The empty-list message covered them.
+- **Taskbar progress showed only on the main window** (#28). Each download's
+  own window now shows that download's progress on its taskbar button too, so
+  it's there when the main window is closed to the tray.
 
 ## [0.5.1] - 2026-11-26
 
@@ -41,14 +49,6 @@ uses [Semantic Versioning](https://semver.org/).
 ### Fixed
 - **Linux: the save folder was named `Downloads\Video`** (a backslash) when
   sorting by file type (#26).
-## [0.4.3-zh.1] - 2026-11-23
-
-本版为简体中文汉化版，基于上游 v0.4.3（MIT，非官方 fork，未改动任何下载逻辑）。
-
-- 汉化：上游 0.4.2 / 0.4.3 新增界面全部中文化 —— YouTube 播放列表选择窗口（画质选项、全选/全不选、读取状态）、多选批量操作与批量删除确认框、新建下载窗口的「镜像地址」字段、设置 > 常规 > 视频链接、HDR 作为独立画质项、扩展「找不到辅助程序」提示
-- 修正：「仅音频」标签在扩展与 Rust 端的跨语言比较值同步，音频下载仍能正确归入音乐分类
-- 修正：`tools/apply-zh.py` 写入文件时强制 LF，避免 Windows 下整文件换行符 diff；按键名与分类枚举加入保护名单，防止 `Delete` 之类的逻辑键被误译
-
 
 ## [0.4.3] - 2026-11-23
 

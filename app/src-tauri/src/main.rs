@@ -203,7 +203,7 @@ fn main() {
             _ => {}
         })
         .build(tauri::generate_context!())
-        .expect("启动 SwiftDL 时出错")
+        .expect("error while starting SwiftDL")
         .run(|_app, _event| {
             // macOS hands over magnet links and .torrent files as an event,
             // not as arguments.

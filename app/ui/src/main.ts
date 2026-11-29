@@ -4,7 +4,7 @@
 import "./styles.css";
 import { invoke, listen, currentWindow, $ } from "./api";
 import type { Item, Settings, IntegrationStatus, BrowserStatus, Incoming, ProbeInfo, Header, Status, Commands, UpdateInfo } from "./api";
-import { icon, CATS, catOf, parts, bytes, speed, dur, when, esc, host, segBar, catName } from "./util";
+import { icon, CATS, catOf, parts, bytes, speed, dur, when, esc, host, segBar } from "./util";
 
 const appWindow = currentWindow();
 const target = (e: Event) => e.target as HTMLElement;
@@ -150,8 +150,8 @@ function renderNav() {
     item("completed", "已完成", icon("doneCircle"), count(VIEWS.completed.test));
   const failed = count(VIEWS.failed.test);
   if (failed || state.view === "failed") html += item("failed", "失败", icon("alert"), failed);
-  html += `<button class="nav-sec ${state.typesOpen ? "" : "closed"}" data-toggle="types">类型 ${icon("chevDown")}</button>`;
-  if (state.typesOpen) for (const name of Object.keys(CATS)) html += item(name, catName(name), typeIcon(name), count((i) => i.category === name));
+  html += `<button class="nav-sec ${state.typesOpen ? "" : "closed"}" data-toggle="types">Types ${icon("chevDown")}</button>`;
+  if (state.typesOpen) for (const name of Object.keys(CATS)) html += item(name, name, typeIcon(name), count((i) => i.category === name));
   if ($("nav").innerHTML !== html) $("nav").innerHTML = html;
 
   const active = state.items.filter((i) => i.status === "downloading");
@@ -161,7 +161,7 @@ function renderNav() {
   $("net-speed").textContent = v;
   $("net-unit").textContent = `${u}/s`;
   const left = active.reduce((s, i) => s + Math.max(0, (i.size || 0) - i.downloaded), 0);
-  $("net-foot").textContent = active.length ? `${active.length} 个进行中${queued ? `，${queued} 个排队` : ""} · 剩余 ${bytes(left)}` : queued ? `${queued} 个排队` : "空闲";
+  $("net-foot").textContent = active.length ? `${active.length} active${queued ? `, ${queued} queued` : ""} · ${bytes(left)} left` : queued ? `${queued} queued` : "Idle";
   const lim = state.settings?.speedLimitKib || 0;
   $("limit-btn").textContent = lim ? `≤ ${bytes(lim * 1024)}/s` : "不限速";
   $("limit-btn").classList.toggle("on", !!lim);
@@ -172,7 +172,7 @@ function renderNav() {
 function renderHeader(list: Item[]) {
   const v = VIEWS[state.view];
   $("h-icon").innerHTML = v ? icon(v.icon) : typeIcon(state.view);
-  $("h-name").textContent = v ? v.name : catName(state.view);
+  $("h-name").textContent = v ? v.name : state.view;
   $("h-count").textContent = list.length ? String(list.length) : "";
   $("btn-pause-all").hidden = !list.some(isActive);
   $("btn-resume-all").hidden = !list.some((i) => i.status === "paused" || i.status === "error");
@@ -195,17 +195,17 @@ function meta(it: Item) {
   switch (it.status) {
     case "downloading":
       return `${mini("")}<span class="m-size">${bytes(it.downloaded)} / ${bytes(it.size)}</span><span class="m-speed">${it.speed > 0 ? speed(it.speed) : "Connecting…"}</span><span class="m-eta">${dur(eta(it))}</span>`;
-    case "queued": return `${mini("queued")}<span class="m-size">${it.size ? bytes(it.size) : "—"}</span><span class="m-speed" style="color:var(--muted);font-weight:500">排队中 · 第 ${queuePos(it)} 位</span><span class="m-eta"></span>`;
+    case "queued": return `${mini("queued")}<span class="m-size">${it.size ? bytes(it.size) : "—"}</span><span class="m-speed" style="color:var(--muted);font-weight:500">Queued · #${queuePos(it)}</span><span class="m-eta"></span>`;
     case "paused": return `${mini("paused")}<span class="m-size">${bytes(it.downloaded)} / ${bytes(it.size)}</span><span class="m-speed" style="color:var(--amber);font-weight:500">已暂停</span><span class="m-eta"></span>`;
     case "error": return `<span class="m-size">${bytes(it.size)}</span><span class="m-when">${when(it.addedAt)}</span>`;
-    default: return `<span class="cat"><i style="background:${cat(it).color}"></i>${esc(catName(it.category))}</span><span class="m-size">${bytes(it.size)}</span><span class="m-when">${when(it.completedAt)}</span>`;
+    default: return `<span class="cat"><i style="background:${cat(it).color}"></i>${esc(it.category)}</span><span class="m-size">${bytes(it.size)}</span><span class="m-when">${when(it.completedAt)}</span>`;
   }
 }
 function updateRow(el: RowEl, it: Item) {
   el.classList.toggle("sel", state.selected === it.id || state.picked.has(it.id));
   set(el, 0, statusIcon(it));
   const e = ext(it.filename);
-  set(el, 1, `<span class="r-name" title="${esc(it.filename)}">${esc(it.filename.replace(/\.[^.]+$/, "") || it.filename)}</span>${e ? `<span class="r-ext">${e}</span>` : ""}${it.status === "error" ? `<span class="r-err">${esc(it.error || "失败")}</span>` : ""}`);
+  set(el, 1, `<span class="r-name" title="${esc(it.filename)}">${esc(it.filename.replace(/\.[^.]+$/, "") || it.filename)}</span>${e ? `<span class="r-ext">${e}</span>` : ""}${it.status === "error" ? `<span class="r-err">${esc(it.error || "Failed")}</span>` : ""}`);
   set(el, 2, meta(it));
 }
 function renderList() {
@@ -215,7 +215,7 @@ function renderList() {
     let h = headEls.get(g.s);
     if (!h) { h = document.createElement("div"); h.className = "ghead"; headEls.set(g.s, h); }
     const right = g.s === "downloading" ? speed(g.items.reduce((s, i) => s + (i.speed || 0), 0)) : g.s === "completed" ? bytes(g.items.reduce((s, i) => s + (i.size || 0), 0)) : "";
-    const html = `${statusIcon({ status: g.s, size: 4, downloaded: 3 })}<span>${g.title}</span><span class="gc">${g.items.length}</span><span class="gr">${right}</span>${g.s === "completed" ? `<button type="button" class="gclear" data-clear title="清空已完成的任务（文件仍保留在磁盘）">清空</button>` : ""}`;
+    const html = `${statusIcon({ status: g.s, size: 4, downloaded: 3 })}<span>${g.title}</span><span class="gc">${g.items.length}</span><span class="gr">${right}</span>${g.s === "completed" ? `<button type="button" class="gclear" data-clear title="Remove finished downloads from the list (the files stay)">清空</button>` : ""}`;
     if (h.innerHTML !== html) h.innerHTML = html;
     nodes.push(h);
     for (const it of g.items) {
@@ -233,7 +233,7 @@ function renderList() {
   if (!list.length) {
     const q = state.search.trim();
     $("empty-title").textContent = q ? "无匹配结果" : state.items.length ? "这里还没有内容" : "暂无下载";
-    $("empty-text").textContent = q ? `没有匹配“${q}”.` : state.items.length ? "该视图中的下载会显示在这里。" : "粘贴链接、拖到本窗口，或在浏览器中发起下载。";
+    $("empty-text").textContent = q ? `No downloads match “${q}”.` : state.items.length ? "该视图中的下载会显示在这里。" : "粘贴链接、拖到本窗口，或在浏览器中发起下载。";
     $("empty-actions").hidden = !!q || state.items.length > 0;
   }
   return list;
@@ -252,14 +252,14 @@ function renderInspector() {
     insKey = key;
     panel.innerHTML = `<div class="ins-scroll">
         <div class="ins-top"><span class="ins-glyph">${icon(cat(it).icon)}</span><div class="ins-head"><div class="ins-title">${esc(it.filename)}</div><div class="ins-meta" id="ins-chips"></div></div><button class="sq-btn" data-ins="close" title="关闭（Esc）">${icon("x")}</button></div>
-        <div class="ins-sec"><div class="ins-sec-head">进度<span id="ins-pct"></span></div><div class="segbar" id="ins-bar"></div><dl class="props" id="ins-stats"></dl></div>
+        <div class="ins-sec"><div class="ins-sec-head">Progress<span id="ins-pct"></span></div><div class="segbar" id="ins-bar"></div><dl class="props" id="ins-stats"></dl></div>
         <div class="ins-sec" id="ins-graph-sec"><div class="ins-sec-head">速度<span id="ins-peak"></span></div><canvas id="ins-graph"></canvas></div>
-        <div class="ins-sec"><div class="ins-sec-head">详情</div><dl class="props" id="ins-props"></dl></div>
+        <div class="ins-sec"><div class="ins-sec-head">Details</div><dl class="props" id="ins-props"></dl></div>
       </div>
       <div class="ins-foot" id="ins-foot"></div>`;
   }
   const finishing = dl && !!it.size && it.downloaded >= it.size;
-  const meta = `<span class="st-${it.status}">${finishing ? "正在收尾…" : STATUS[it.status]}</span><span class="trunc">来自 ${esc(host(it.url))}</span>`;
+  const meta = `<span class="st-${it.status}">${finishing ? "正在收尾…" : STATUS[it.status]}</span><span class="trunc">from ${esc(host(it.url))}</span>`;
   if ($("ins-chips").innerHTML !== meta) $("ins-chips").innerHTML = meta;
 
   $("ins-pct").textContent = it.size ? `${Math.floor(pct(it))}%` : "";
@@ -268,23 +268,23 @@ function renderInspector() {
   segBar(bar, null, undefined, pct(it));
   const row = (k: string, v: string) => `<dt>${k}</dt><dd><span>${v}</span></dd>`;
   const stats = it.status === "completed"
-    ? row("大小", bytes(it.size)) + row("已完成", when(it.completedAt) || "—") + (it.verified ? row("校验", "SHA-256 一致") : "")
-    : row("已下载", it.size ? `${bytes(it.downloaded)} / ${bytes(it.size)}` : bytes(it.downloaded)) +
+    ? row("大小", bytes(it.size)) + row("已完成", when(it.completedAt) || "—") + (it.verified ? row("Checksum", "SHA-256 matches") : "")
+    : row("已下载", it.size ? `${bytes(it.downloaded)} of ${bytes(it.size)}` : bytes(it.downloaded)) +
       (dl && !finishing ? row("速度", speed(it.speed)) + row("剩余时间", dur(eta(it))) : "") +
       (dl && it.connections ? row("连接数", String(it.connections)) : "");
   if ($("ins-stats").innerHTML !== stats) $("ins-stats").innerHTML = stats;
 
   const hist = state.speedHist.get(it.id) || [];
   $("ins-graph-sec").hidden = !hist.some((v: number) => v > 0);
-  if (!$("ins-graph-sec").hidden) { areaChart($("ins-graph"), hist, { fill: false }); $("ins-peak").textContent = `峰值 ${speed(Math.max(...hist))}`; }
+  if (!$("ins-graph-sec").hidden) { areaChart($("ins-graph"), hist, { fill: false }); $("ins-peak").textContent = `Peak ${speed(Math.max(...hist))}`; }
 
   const dir = it.path.replace(/[\\/][^\\/]*$/, "");
   const props = `
     <dt>保存位置</dt><dd><span class="link" data-ins="folder" title="${esc(it.path)}">${esc(dir)}</span><button class="copy" data-ins="copy-path" title="复制路径">${icon("copy")}</button></dd>
-    <dt>来源</dt><dd><span title="${esc(it.url)}">${esc(it.url)}</span><button class="copy" data-ins="copy" title="复制链接">${icon("copy")}</button></dd>
-    <dt>可续传</dt><dd><span>${it.resumable ? "是" : "否，服务器不支持"}</span></dd>
-    <dt>添加时间</dt><dd><span>${new Date(it.addedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</span></dd>
-    ${it.error ? `<dt>错误</dt><dd><span style="color:var(--red)" title="${esc(it.error)}">${esc(it.error)}</span></dd>` : ""}`;
+    <dt>Source</dt><dd><span title="${esc(it.url)}">${esc(it.url)}</span><button class="copy" data-ins="copy" title="复制链接">${icon("copy")}</button></dd>
+    <dt>Resumable</dt><dd><span>${it.resumable ? "是" : "否，服务器不支持"}</span></dd>
+    <dt>Added</dt><dd><span>${new Date(it.addedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</span></dd>
+    ${it.error ? `<dt>Error</dt><dd><span style="color:var(--red)" title="${esc(it.error)}">${esc(it.error)}</span></dd>` : ""}`;
   if ($("ins-props").innerHTML !== props) $("ins-props").innerHTML = props;
 
   const primary = it.status === "completed" ? `<button class="btn primary" data-ins="open">打开</button>`
@@ -305,7 +305,7 @@ async function loadIntegration() {
   if (now?.lastSeen && now.lastSeen > before && (!before || $("dlg-ext").open)) {
     const who = now.browsers.filter((x) => x.lastSeen).sort((x, y) => (y.lastSeen || 0) - (x.lastSeen || 0))[0];
     if ($("dlg-ext").open) $("dlg-ext").close();
-    if (loadedOnce) toast(`已连接：${who?.name || "你的浏览器"}`, "ok");
+    if (loadedOnce) toast(`Connected in ${who?.name || "你的浏览器"}`, "ok");
   }
   loadedOnce = true;
   renderOnboard();
@@ -321,10 +321,10 @@ function renderOnboard() {
   // Until the extension is on the Chrome Web Store, store buttons would lead
   // to a missing page, so offer the guided manual install instead.
   const actions = i.storeAvailable
-    ? installedBrowsers().slice(0, 3).map((b) => `<button class="link-btn" data-store="${b.id}">添加到 ${b.name}</button>`).join("")
-    : `<button class="link-btn" data-guide>添加扩展</button>`;
+    ? installedBrowsers().slice(0, 3).map((b) => `<button class="link-btn" data-store="${b.id}">Add to ${b.name}</button>`).join("")
+    : `<button class="link-btn" data-guide>Add the extension</button>`;
   const html = `<span class="ob-icon">${icon("globe")}</span>
-    <span class="ob-text"><b>连接你的浏览器</b>自动接管下载，并在视频上显示下载按钮</span>
+    <span class="ob-text"><b>Connect your browser</b>Catch downloads automatically and get a download button on videos</span>
     <span class="ob-actions">${actions}<button class="sq-btn" data-dismiss title="忽略">${icon("x")}</button></span>`;
   // innerHTML never reads back identical, so compare with what we wrote last;
   // rebuilding it on every poll replaced the button mid-click.
@@ -345,10 +345,10 @@ async function openExtensionGuide(browserId?: string) {
   $("ext-path").title = path;
   const b = installedBrowsers().find((x) => x.id === browserId);
   $("ext-step1").innerHTML = ff
-    ? "Firefox：打开 <code>about:debugging</code>，选择“此 Firefox”，点“临时载入附加组件”，再选中下方文件夹中的 <code>manifest.json</code>"
-    : `在地址栏输入 <code>${EXT_PAGE[browserId || ""] || "chrome://extensions"}</code>${b ? `，或在 ${b.name} 中打开：` : ""}`;
+    ? "Firefox: open <code>about:debugging</code>, choose This Firefox, then Load Temporary Add-on and pick <code>manifest.json</code> in the folder below"
+    : `Type <code>${EXT_PAGE[browserId || ""] || "chrome://extensions"}</code> in the address bar${b ? `, or open it in ${b.name}:` : ""}`;
   const choices = b ? [b] : installedBrowsers().filter((x) => x.id !== "firefox");
-  $("ext-browsers").innerHTML = choices.map((x) => `<button type="button" class="btn sm" data-open-ext="${x.id}"><img class="blogo sm" src="browsers/${x.id}.svg" alt="">在 ${x.name} 中打开</button>`).join("");
+  $("ext-browsers").innerHTML = choices.map((x) => `<button type="button" class="btn sm" data-open-ext="${x.id}"><img class="blogo sm" src="browsers/${x.id}.svg" alt="">Open in ${x.name}</button>`).join("");
   $("ext-wait").textContent = "正在等待扩展连接…";
   if (!$("dlg-ext").open) $("dlg-ext").showModal();
   if (b) openExtPage(b.id);
@@ -360,13 +360,13 @@ async function openExtensionGuide(browserId?: string) {
   }, 1500);
 }
 async function openExtPage(id: string) {
-  copy($("ext-path").textContent || "", "已复制文件夹路径，可粘贴到选择框");
+  copy($("ext-path").textContent || "", "Folder path copied, paste it into the picker");
   try { await invoke("open_extensions_page", { browser: id }); }
   catch (e) { toast(esc(String(e)), "err"); }
 }
 $("ext-browsers").addEventListener("click", (e) => { const b = target(e).closest<HTMLElement>("[data-open-ext]"); if (b) openExtPage(b.dataset.openExt!); });
 $("ext-copy").innerHTML = icon("copy");
-$("ext-copy").onclick = () => copy($("ext-path").textContent || "", "已复制文件夹路径");
+$("ext-copy").onclick = () => copy($("ext-path").textContent || "", "Folder path copied");
 $("ext-open").onclick = () => call("open_extension_folder");
 $("ext-ff-store").onclick = (e) => { e.preventDefault(); openStore("firefox"); };
 $("onboard").addEventListener("click", async (e) => {
@@ -390,17 +390,17 @@ function renderBrowserPanel() {
   const connected = i.browsers.filter((b) => b.lastSeen).sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
   const logo = (b: BrowserStatus, cls = "") => `<img class="blogo ${cls}" src="browsers/${b.id}.svg" alt="" width="28" height="28">`;
   $("ext-status").innerHTML = connected.length
-    ? `${logo(connected[0])}<div class="sr-text"><b>已连接：${connected.map((b) => b.name).join("、")}</b><span>最近活跃 ${when(connected[0].lastSeen)}</span></div>`
-    : `<div class="sr-text"><b>尚未连接</b><span>${hint}</span></div>`;
+    ? `${logo(connected[0])}<div class="sr-text"><b>Connected in ${connected.map((b) => b.name).join(", ").replace(/, ([^,]*)$/, " and $1")}</b><span>Last active ${when(connected[0].lastSeen).toLowerCase()}</span></div>`
+    : `<div class="sr-text"><b>Not connected yet</b><span>${hint}</span></div>`;
   const rank = (b: BrowserStatus) => (b.lastSeen ? 2 : b.installed ? 1 : 0);
   $("browser-list").innerHTML = [...i.browsers].sort((a, b) => rank(b) - rank(a)).map((b) => {
-    const sub = b.lastSeen ? `已连接 · 最近活跃 ${when(b.lastSeen)}`
+    const sub = b.lastSeen ? `Connected · last active ${when(b.lastSeen).toLowerCase()}`
       : !b.installed ? "未安装"
       : store && b.autoOffer ? "已安装 · 下次启动时会提示启用扩展" : "已安装";
     return `<div class="set-row">
       ${logo(b, b.installed || b.lastSeen ? "" : "off")}
       <div class="sr-text"><b>${b.name}</b><span>${sub}</span></div>
-      ${!b.lastSeen && b.installed ? `<button type="button" class="btn sm" data-add="${b.id}">添加到 ${b.name}</button>` : ""}</div>`;
+      ${!b.lastSeen && b.installed ? `<button type="button" class="btn sm" data-add="${b.id}">Add to ${b.name}</button>` : ""}</div>`;
   }).join("");
   $("ext-saveas").hidden = !connected.length;
   // The automatic offer only works once the extension is on the store.
@@ -447,7 +447,7 @@ function askDelete(it: Item | null | undefined) {
   const dlg = $("dlg-delete");
   const live = it.status !== "completed";
   $("del-title").textContent = live ? "取消此下载？" : "从列表中移除？";
-  $("del-text").textContent = live ? `“${it.filename}” 将停止，已下载的部分数据会被删除。` : `“${it.filename}” 将从 SwiftDL 中移除。`;
+  $("del-text").textContent = live ? `“${it.filename}” will stop and its partial data will be deleted.` : `“${it.filename}” will be removed from SwiftDL.`;
   $("del-ok").textContent = live ? "取消下载" : "移除";
   $("del-files").checked = false;
   $("del-files-row").hidden = live;
@@ -469,9 +469,9 @@ function askDeleteMany(items: Item[]) {
   if (items.length < 2) return askDelete(items[0]);
   const dlg = $("dlg-delete");
   const live = items.filter((i) => i.status !== "completed").length;
-  $("del-title").textContent = `移除 ${items.length} 个下载？`;
-  $("del-text").textContent = live ? `其中 ${live} 个仍在下载或等待的会停止，已下载的部分数据会被删除，其余将从 SwiftDL 移除。` : `这 ${items.length} 个下载将从 SwiftDL 中移除。`;
-  $("del-ok").textContent = `移除 ${items.length} 个`;
+  $("del-title").textContent = `Remove ${items.length} downloads?`;
+  $("del-text").textContent = live ? `${live} still running or waiting will stop and their partial data will be deleted. The rest will be removed from SwiftDL.` : `${items.length} downloads will be removed from SwiftDL.`;
+  $("del-ok").textContent = `Remove ${items.length}`;
   $("del-files").checked = false;
   $("del-files-row").hidden = live === items.length;
   dlg.returnValue = "";
@@ -479,18 +479,18 @@ function askDeleteMany(items: Item[]) {
     if (dlg.returnValue !== "ok") return;
     call("remove", { ids: items.map((i) => i.id), deleteFiles: $("del-files").checked });
     state.picked.clear();
-    toast(`已移除 ${items.length} 个下载`, "ok");
+    toast(`Removed ${items.length} downloads`, "ok");
   };
   dlg.showModal();
 }
 function manyMenu(items: Item[], x: number, y: number) {
   const ids = items.map((i) => i.id);
   showMenu(x, y, [
-    { title: `已选中 ${items.length} 个下载` },
-    { icon: "pause", label: `暂停 ${items.length} 个`, run: () => pause(ids) },
-    { icon: "play", label: `继续 ${items.length} 个`, run: () => resume(ids) },
+    { title: `${items.length} downloads selected` },
+    { icon: "pause", label: `Pause ${items.length}`, run: () => pause(ids) },
+    { icon: "play", label: `Resume ${items.length}`, run: () => resume(ids) },
     "-",
-    { icon: "trash", label: `移除 ${items.length} 个…`, danger: true, run: () => askDeleteMany(items) },
+    { icon: "trash", label: `Remove ${items.length}…`, danger: true, run: () => askDeleteMany(items) },
   ]);
 }
 function act(name: string, it: Item | null | undefined, anchor?: HTMLElement) {
@@ -571,7 +571,7 @@ $("rows").addEventListener("click", async (e) => {
   const ids = state.items.filter((i) => i.status === "completed").map((i) => i.id);
   if (!ids.length) return;
   await call("remove", { ids, deleteFiles: false });
-  toast(`已从列表中清空 ${ids.length} 项`, "ok");
+  toast(`Cleared ${ids.length} from the list`, "ok");
 });
 $("rows").addEventListener("mousedown", (e) => {
   const r = target(e).closest<HTMLElement>(".row"), it = r ? byId(Number(r.dataset.id)) : undefined;
@@ -618,7 +618,7 @@ if (!appWindow) $("win-ctrls").hidden = true;
 
 async function setLimit(k: number) {
   await saveSettings({ ...settings(), speedLimitKib: k });
-  toast(k ? `已限速为 ${bytes(k * 1024)}/s` : "已取消限速", "ok");
+  toast(k ? `Speed limited to ${bytes(k * 1024)}/s` : "已取消限速", "ok");
 }
 const limitEntries = (): MenuLine[] => [
   { title: "速度限制" },
@@ -678,13 +678,13 @@ function paletteItems(q: string): PalLine[] {
     { icon: "plus", label: "新建下载", keys: ["Ctrl", "N"], run: () => openComposer() },
     { icon: "pause", label: "暂停全部下载", run: () => pause(state.items.filter(isActive).map((i) => i.id)) },
     { icon: "play", label: "继续全部下载", run: () => resume(state.items.filter((i) => i.status === "paused" || i.status === "error").map((i) => i.id)) },
-    ...LIMITS.map((k): PalItem => ({ icon: "gauge", label: k ? `限制速度为 ${bytes(k * 1024)}/s` : "取消限速", run: () => setLimit(k) })),
+    ...LIMITS.map((k): PalItem => ({ icon: "gauge", label: k ? `Limit speed to ${bytes(k * 1024)}/s` : "取消限速", run: () => setLimit(k) })),
     { icon: "settings", label: "打开设置", keys: ["Ctrl", ","], run: () => openSettings() },
     { icon: "globe", label: "设置浏览器扩展", run: () => openExtensionGuide() },
   ].filter((a) => match(a.label));
   const views: PalItem[] = [
-    ...Object.entries(VIEWS).map(([k, v]): PalItem => ({ icon: v.icon, label: `前往 ${v.name}`, run: () => { state.view = k; render(); } })),
-    ...Object.keys(CATS).map((c): PalItem => ({ type: c, label: `前往 ${catName(c)}`, run: () => { state.view = c; render(); } })),
+    ...Object.entries(VIEWS).map(([k, v]): PalItem => ({ icon: v.icon, label: `Go to ${v.name}`, run: () => { state.view = k; render(); } })),
+    ...Object.keys(CATS).map((c): PalItem => ({ type: c, label: `Go to ${c}`, run: () => { state.view = c; render(); } })),
   ].filter((a) => match(a.label));
   const dls = state.items.filter((i) => q && (i.filename.toLowerCase().includes(q) || i.url.toLowerCase().includes(q))).slice(0, 8)
     .map((i): PalItem => ({ status: i, label: i.filename, sub: STATUS[i.status], run: () => { state.view = "all"; select(i.id); } }));
@@ -705,7 +705,7 @@ function renderPalette() {
     n++;
     const ic = i.status ? statusIcon(i.status) : i.type ? typeIcon(i.type) : icon(i.icon || "file");
     return `<button class="pal-item ${n === pal.sel ? "on" : ""}" data-n="${n}"><span class="pi-ic">${ic}</span><span class="pi-label">${esc(i.label)}${i.sub ? `<span class="pi-sub">${i.sub}</span>` : ""}</span>${i.keys ? `<span class="pi-right">${i.keys.map((k) => `<kbd>${k}</kbd>`).join("")}</span>` : ""}</button>`;
-  }).join("") : `<div class="pal-empty">没有找到“${esc(q)}”</div>`;
+  }).join("") : `<div class="pal-empty">No results for “${esc(q)}”</div>`;
   $("pal-list").querySelector(".pal-item.on")?.scrollIntoView({ block: "nearest" });
 }
 function openPalette() {
@@ -771,7 +771,7 @@ const readClip = (): Promise<string | undefined> => (navigator.clipboard?.readTe
 function setState(kind: "idle" | "loading" | "error" | "done", msg = "") {
   const el = $("add-state");
   el.className = `comp-state ${kind === "error" ? "err" : ""}`;
-  el.innerHTML = kind === "loading" ? `<span class="spinner"></span>正在获取文件信息…` : kind === "error" ? `${icon("alert")}${esc(msg)}` : kind === "idle" ? `SwiftDL 会在下载前核对文件名与大小。` : "";
+  el.innerHTML = kind === "loading" ? `<span class="spinner"></span>Fetching file details…` : kind === "error" ? `${icon("alert")}${esc(msg)}` : kind === "idle" ? `SwiftDL checks the file's name and size before downloading.` : "";
   el.hidden = kind === "done";
   $("add-start").disabled = $("add-later").disabled = kind !== "done";
 }
@@ -780,8 +780,8 @@ function renderChips() {
   const folder = add.dir.split(/[\\/]/).filter(Boolean).slice(-2).join(" / ") || add.dir;
   $("add-chips").innerHTML = i ? [
     `<span class="chip">${icon("hash")}<span>${i.size != null ? bytes(i.size) : "大小未知"}</span></span>`,
-    `<span class="chip"><i class="dot" style="background:${(CATS[i.category] || CATS.Other).color}"></i><span>${esc(catName(i.category))}</span></span>`,
-    i.resumable ? `<span class="chip ok">${icon("bolt")}<span>最多 ${state.settings?.connections || 8} 个连接</span></span>` : `<span class="chip warn">${icon("info")}<span>单连接，不支持续传</span></span>`,
+    `<span class="chip"><i class="dot" style="background:${(CATS[i.category] || CATS.Other).color}"></i><span>${esc(i.category)}</span></span>`,
+    i.resumable ? `<span class="chip ok">${icon("bolt")}<span>Up to ${state.settings?.connections || 8} connections</span></span>` : `<span class="chip warn">${icon("info")}<span>Single connection, no resume</span></span>`,
     `<button type="button" class="chip" id="add-folder" title="${esc(add.dir)}">${icon("folder")}<span>${esc(folder)}</span>${icon("chevDown")}</button>`,
   ].join("") : "";
 }
@@ -800,8 +800,8 @@ async function probe() {
       const [name, n] = await invoke("add_metalink", { url });
       $("dlg-add").close();
       if (state.view !== "all" && state.view !== "active") state.view = "all";
-      toast(`正在从 ${n} 个地址下载 ${esc(name)}`, "dl");
-    } catch (e) { setState("error", `无法解析该 Metalink：${e}`); }
+      toast(`Downloading ${esc(name)} from ${n} address${n === 1 ? "" : "es"}`, "dl");
+    } catch (e) { setState("error", `Couldn't read that Metalink: ${e}`); }
     return;
   }
   const seq = ++add.seq;
@@ -829,7 +829,7 @@ async function probe() {
   } catch (e) {
     if (seq !== add.seq) return;
     add.info = null; $("add-file").hidden = true; renderChips();
-    setState("error", `无法访问该链接：${e}`);
+    setState("error", `Couldn't reach that link: ${e}`);
   }
 }
 // ---------- playlists ----------
@@ -841,7 +841,7 @@ function renderPlaylist() {
   $("pl-list").innerHTML = pl.items.map((f) => `<label class="grab-row"><input type="checkbox" data-u="${esc(f.url)}"${pl.picked.has(f.url) ? " checked" : ""}><span class="gn" title="${esc(f.title)}">${esc(f.title)}</span><span class="gh">${length(f.duration)}</span></label>`).join("");
   const n = pl.picked.size;
   $("pl-go").disabled = !n;
-  $("pl-go").textContent = n ? `下载 ${n} 个视频` : "下载";
+  $("pl-go").textContent = n ? `Download ${n} video${n === 1 ? "" : "s"}` : "Download";
   $("pl-all").textContent = pl.items.length && pl.picked.size === pl.items.length ? "全不选" : "全选";
 }
 async function openPlaylist(url: string) {
@@ -854,9 +854,9 @@ async function openPlaylist(url: string) {
     const info = await invoke("probe_playlist", { url });
     pl.items = info.entries; pl.picked = new Set(info.entries.map((e) => e.url));
     $("pl-title").textContent = info.title;
-    $("pl-state").textContent = `共 ${info.entries.length} 个视频`;
+    $("pl-state").textContent = `${info.entries.length} videos`;
     renderPlaylist();
-  } catch (e) { $("pl-state").textContent = `无法读取该播放列表：${e}`; }
+  } catch (e) { $("pl-state").textContent = `Couldn't read that playlist: ${e}`; }
 }
 $("pl-x").onclick = () => $("dlg-playlist").close();
 $("pl-chips").addEventListener("click", (e) => { const b = target(e).closest<HTMLElement>("[data-m]"); if (b) { pl.mode = b.dataset.m!; renderPlaylist(); } });
@@ -867,7 +867,7 @@ $("pl-go").onclick = async () => {
   const n = await invoke("add_playlist", { entries, mode: pl.mode }).catch(() => 0);
   $("dlg-playlist").close();
   if (state.view !== "all" && state.view !== "active") state.view = "all";
-  toast(`正在添加 ${n} 个下载`, "dl");
+  toast(`Adding ${n} download${n === 1 ? "" : "s"}`, "dl");
 };
 
 // ---------- find files on a page ----------
@@ -880,11 +880,11 @@ function grabVisible(): Found[] {
 function renderGrab() {
   const list = grabVisible();
   const cats = ["File", ...Object.keys(CATS).filter((c) => c !== "Other" && grab.all.some((f) => looksLikeFile(f.name) && catOf(f.name) === c)), "All"];
-  $("grab-chips").innerHTML = cats.map((c) => `<button type="button" class="chip${c === grab.cat ? " on" : ""}" data-c="${c}"><span>${c === "File" ? "全部文件" : c === "All" ? "所有链接" : catName(c)}</span></button>`).join("");
-  $("grab-list").innerHTML = list.map((f) => `<label class="grab-row"><input type="checkbox" data-u="${esc(f.url)}"${grab.picked.has(f.url) ? " checked" : ""}><span class="gn" title="${esc(f.url)}">${esc(f.name || f.url)}</span><span class="gh">${esc(host(f.url))}</span></label>`).join("") || `<p class="muted" style="padding:10px 12px">这里没有任何文件。</p>`;
+  $("grab-chips").innerHTML = cats.map((c) => `<button type="button" class="chip${c === grab.cat ? " on" : ""}" data-c="${c}"><span>${c === "File" ? "All files" : c === "All" ? "Every link" : c}</span></button>`).join("");
+  $("grab-list").innerHTML = list.map((f) => `<label class="grab-row"><input type="checkbox" data-u="${esc(f.url)}"${grab.picked.has(f.url) ? " checked" : ""}><span class="gn" title="${esc(f.url)}">${esc(f.name || f.url)}</span><span class="gh">${esc(host(f.url))}</span></label>`).join("") || `<p class="muted" style="padding:10px 12px">Nothing here.</p>`;
   const n = grab.picked.size;
   $("grab-go").disabled = !n;
-  $("grab-go").textContent = n ? `下载 ${n} 个文件` : "下载";
+  $("grab-go").textContent = n ? `Download ${n} file${n === 1 ? "" : "s"}` : "Download";
   $("grab-all").textContent = list.length && list.every((f) => grab.picked.has(f.url)) ? "全不选" : "全选";
 }
 async function loadGrab() {
@@ -894,9 +894,9 @@ async function loadGrab() {
   try {
     grab.all = await invoke("grab_page", { url });
     grab.picked.clear();
-    $("grab-state").textContent = grab.all.length ? `${grabVisible().length} 个文件（本页）` : "此页面未找到链接";
+    $("grab-state").textContent = grab.all.length ? `${grabVisible().length} files on this page` : "此页面未找到链接";
     renderGrab();
-  } catch (e) { $("grab-state").textContent = `无法读取该页面：${e}`; }
+  } catch (e) { $("grab-state").textContent = `Couldn't read that page: ${e}`; }
 }
 $("add-grab").onclick = () => {
   const url = $("add-url").value.trim();
@@ -917,7 +917,7 @@ $("grab-go").onclick = async () => {
   const n = await invoke("add_links", { text: [...grab.picked].join("\n") }).catch(() => 0);
   $("dlg-grab").close();
   if (state.view !== "all" && state.view !== "active") state.view = "all";
-  toast(`正在添加 ${n} 个下载任务`, "dl");
+  toast(`Adding ${n} download${n === 1 ? "" : "s"}`, "dl");
 };
 
 // Several links, or a [01-50] pattern: add them all at once.
@@ -929,7 +929,7 @@ $("add-url").addEventListener("paste", async (e) => {
   if (!n) return toast("粘贴内容中未找到链接", "err");
   $("dlg-add").close();
   if (state.view !== "all" && state.view !== "active") state.view = "all";
-  toast(`正在添加 ${n} 个下载任务`, "dl");
+  toast(`Adding ${n} download${n === 1 ? "" : "s"}`, "dl");
 });
 $("add-url").addEventListener("input", () => { clearTimeout(add.timer); add.timer = window.setTimeout(probe, 400); });
 $("add-chips").addEventListener("click", async (e) => {
@@ -950,7 +950,7 @@ async function submitAdd(start: boolean) {
   $("dlg-add").close();
   if (state.view !== "all" && state.view !== "active") state.view = "all";
   select(id);
-  toast(start ? `正在下载 ${esc(filename)}` : `${esc(filename)} 已加入稍后下载`, start ? "dl" : "ok");
+  toast(start ? `Downloading ${esc(filename)}` : `${esc(filename)} added for later`, start ? "dl" : "ok");
 }
 function nextPending() {
   if ($("dlg-add").open) return;
@@ -972,7 +972,7 @@ let setScale = 100, setDebridProvider = "realdebrid", setVideoDef = "ask";
 function renderVideoDef() { $("set-videodef").querySelectorAll<HTMLElement>("[data-v]").forEach((b) => b.classList.toggle("on", b.dataset.v === setVideoDef)); }
 $("set-videodef").addEventListener("click", (e) => { const b = target(e).closest<HTMLElement>("[data-v]"); if (b) { setVideoDef = b.dataset.v!; renderVideoDef(); } });
 // The local API needs a secret: make one when it is turned on without one.
-const apiHint = () => { $("set-api-hint").textContent = `网页远程控制：http://127.0.0.1:${$("set-api-port").value || 6800}   ·   工具接口：/jsonrpc`; };
+const apiHint = () => { $("set-api-hint").textContent = `Web remote: http://127.0.0.1:${$("set-api-port").value || 6800}   ·   For tools: /jsonrpc`; };
 $("set-api").addEventListener("change", () => {
   if ($("set-api").checked && !$("set-api-secret").value.trim()) {
     $("set-api-secret").value = [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -998,7 +998,7 @@ function nextTime(hhmm: string): number {
 function renderStartAt() {
   const on = setStartAt > Date.now();
   $("set-startat").value = on ? new Date(setStartAt).toTimeString().slice(0, 5) : "";
-  $("set-startat-hint").textContent = on ? `下载将等到 ${new Date(setStartAt).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}` : "下载任务将等到该时间，仅一次";
+  $("set-startat-hint").textContent = on ? `Downloads wait until ${new Date(setStartAt).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}` : "下载任务将等到该时间，仅一次";
 }
 $("set-startat").addEventListener("change", () => { setStartAt = $("set-startat").value ? nextTime($("set-startat").value) : 0; renderStartAt(); });
 $("set-startat-clear").addEventListener("click", () => { setStartAt = 0; renderStartAt(); });
@@ -1063,7 +1063,7 @@ function openSettings(tab = "general") {
   $("dlg-settings").showModal();
 }
 function renderLimits() {
-  $("set-limits").innerHTML = LIMITS.map((k) => `<button type="button" data-k="${k}" class="${k === setLimitKib ? "on" : ""}">${k ? bytes(k * 1024) + "/s" : "不限速"}</button>`).join("");
+  $("set-limits").innerHTML = LIMITS.map((k) => `<button type="button" data-k="${k}" class="${k === setLimitKib ? "on" : ""}">${k ? bytes(k * 1024) + "/s" : "Off"}</button>`).join("");
   const c = $("set-limit-custom");
   if (document.activeElement !== c) c.value = LIMITS.includes(setLimitKib) ? "" : String(setLimitKib);
 }
@@ -1150,8 +1150,8 @@ function renderUpdate(busy = false) {
   if (card.hidden || !update) return;
   const install = update.asset ? (update.asset.endsWith(".exe") ? "安装并重启" : "下载") : "获取";
   card.innerHTML = `<span class="ob-icon">${icon("download")}</span>
-    <span class="ob-text"><b>SwiftDL ${esc(update.version)} 有可用更新</b>${busy ? "正在下载更新…" : "当前版本 " + esc(state.version)}</span>
-    <span class="ob-actions">${busy ? "" : `<button class="link-btn" data-notes>更新内容</button><button class="link-btn" data-install>${install}</button><button class="sq-btn" data-skip title="跳过此版本">${icon("x")}</button>`}</span>`;
+    <span class="ob-text"><b>SwiftDL ${esc(update.version)} is available</b>${busy ? "正在下载更新…" : "当前版本 " + esc(state.version)}</span>
+    <span class="ob-actions">${busy ? "" : `<button class="link-btn" data-notes>What's new</button><button class="link-btn" data-install>${install}</button><button class="sq-btn" data-skip title="Skip this version">${icon("x")}</button>`}</span>`;
 }
 async function checkUpdate() {
   try { update = await invoke("check_update"); } catch { return; }
@@ -1167,7 +1167,7 @@ $("update").addEventListener("click", async (e) => {
   } else if (b.hasAttribute("data-install")) {
     renderUpdate(true);
     try { await invoke("install_update", { url: update.asset || update.page }); renderUpdate(); }
-    catch (err) { renderUpdate(); toast(`更新失败：${err}`); }
+    catch (err) { renderUpdate(); toast(`Update failed: ${err}`); }
   }
 });
 async function boot() {
@@ -1178,7 +1178,7 @@ async function boot() {
   applyScale(s.settings.uiScale);
   state.pending = s.pending;
   state.version = s.version;
-  $("version").textContent = `版本 ${s.version}`;
+  $("version").textContent = `Version ${s.version}`;
   ingest(s.items);
   nextPending();
   loadIntegration();

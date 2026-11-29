@@ -80,7 +80,7 @@ fn check_add(req: &AddRequest) -> Result<(), String> {
     let web = url.starts_with("http://") || url.starts_with("https://") || crate::ftp::is_ftp(url);
     let torrent = req.torrent_files.is_some() && (url.starts_with("magnet:") || std::path::Path::new(url).is_file());
     if !web && !torrent {
-        return Err("仅支持网页、FTP、磁力链接和 .torrent 文件".into());
+        return Err("Only web, ftp and magnet links and .torrent files are supported".into());
     }
     if req.filename.trim().is_empty() {
         return Err("文件名为空".into());
@@ -113,7 +113,7 @@ mod tests {
 
     #[test]
     fn refuses_other_sources() {
-        assert!(check_add(&req("magnet:?xt=urn:btih:abc", false)).is_err(), "磁力链接只能作为种子下载");
+        assert!(check_add(&req("magnet:?xt=urn:btih:abc", false)).is_err(), "magnet only as a torrent");
         assert!(check_add(&req("file:///etc/passwd", false)).is_err());
         assert!(check_add(&req("C:/not/there.torrent", true)).is_err());
     }
@@ -136,13 +136,13 @@ pub fn remove(m: Mgr, ids: Vec<u64>, delete_files: bool) {
 
 #[tauri::command]
 pub fn open_file(m: Mgr, id: u64) -> Result<(), String> {
-    let item = m.item(id).ok_or("未找到")?;
+    let item = m.item(id).ok_or("not found")?;
     m.app_handle().opener().open_path(item.path.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn open_folder(m: Mgr, id: u64) -> Result<(), String> {
-    let item = m.item(id).ok_or("未找到")?;
+    let item = m.item(id).ok_or("not found")?;
     let target = if item.path.exists() { item.path.clone() } else { swiftdl_engine::part_path(&item.path) };
     if target.exists() {
         m.app_handle().opener().reveal_item_in_dir(target).map_err(|e| e.to_string())
@@ -176,7 +176,7 @@ pub fn extension_dir(m: Mgr) -> Option<PathBuf> {
 
 #[tauri::command]
 pub fn open_extension_folder(m: Mgr) -> Result<(), String> {
-    let dir = crate::browser::bundled_extension_dir(m.app_handle()).ok_or("未找到扩展文件夹")?;
+    let dir = crate::browser::bundled_extension_dir(m.app_handle()).ok_or("extension folder not found")?;
     m.app_handle().opener().open_path(dir.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
 }
 

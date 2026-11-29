@@ -576,7 +576,7 @@ impl DownloadManager {
             g.confirms.insert(token, inc);
             token
         };
-        if let Err(e) = crate::windows::open(&self.app, &format!("new-{token}"), &format!("confirm={token}"), "新建下载") {
+        if let Err(e) = crate::windows::open(&self.app, &format!("new-{token}"), &format!("confirm={token}"), "New download") {
             crate::log::line(&format!("could not open the New download window: {e:#}"));
         }
     }
@@ -798,7 +798,7 @@ impl DownloadManager {
                 match crate::extract::unpack(&path) {
                     Ok(dir) => {
                         crate::log::line(&format!("unpacked {name} into {}", dir.display()));
-                        let _ = app.notification().builder().title("已解压").body(format!("{name} 已解压到 {}", dir.display())).show();
+                        let _ = app.notification().builder().title("已解压").body(format!("{name} is in {}", dir.display())).show();
                     }
                     Err(e) => {
                         crate::log::line(&format!("couldn't unpack {name}: {e:#}"));
@@ -983,31 +983,52 @@ impl DownloadManager {
         }
     }
 
-    /// Overall progress of the running downloads on the main window's taskbar
-    /// button (#28): a bar while sizes are known, a pulse while they aren't.
+    /// Progress on taskbar buttons (#28): the main window shows all running
+    /// downloads together, and each download's own window shows that download,
+    /// so it's there when the main window is closed to the tray. A bar while
+    /// sizes are known, a pulse while they aren't.
     fn taskbar_progress(&self, items: &[Item]) {
         use tauri::Manager;
         use tauri::window::{ProgressBarState, ProgressBarStatus};
-        static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(u64::MAX);
+        static LAST: Mutex<Option<HashMap<String, u64>>> = Mutex::new(None);
         const NONE: u64 = u64::MAX;
         const PULSE: u64 = u64::MAX - 1;
-        let running: Vec<&Item> = items.iter().filter(|i| i.status == Status::Downloading).collect();
-        let (done, total) = running.iter().filter_map(|i| i.size.filter(|s| *s > 0).map(|s| (i.downloaded.min(s), s))).fold((0u64, 0u64), |a, b| (a.0 + b.0, a.1 + b.1));
-        let state = match (running.is_empty(), total) {
-            (true, _) => NONE,
-            (false, 0) => PULSE,
-            (false, t) => done * 100 / t,
-        };
-        if LAST.swap(state, Ordering::Relaxed) == state {
-            return;
+        fn state(running: &[&Item]) -> u64 {
+            let (done, total) = running.iter().filter_map(|i| i.size.filter(|s| *s > 0).map(|s| (i.downloaded.min(s), s))).fold((0u64, 0u64), |a, b| (a.0 + b.0, a.1 + b.1));
+            match (running.is_empty(), total) {
+                (true, _) => NONE,
+                (false, 0) => PULSE,
+                (false, t) => done * 100 / t,
+            }
         }
-        let Some(w) = self.app.get_webview_window("main") else { return };
-        let bar = match state {
-            NONE => ProgressBarState { status: Some(ProgressBarStatus::None), progress: None },
-            PULSE => ProgressBarState { status: Some(ProgressBarStatus::Indeterminate), progress: None },
-            p => ProgressBarState { status: Some(ProgressBarStatus::Normal), progress: Some(p) },
-        };
-        let _ = w.set_progress_bar(bar);
+        let running: Vec<&Item> = items.iter().filter(|i| i.status == Status::Downloading).collect();
+        let mut wanted = vec![("main".to_string(), state(&running))];
+        {
+            let g = self.inner.lock().unwrap();
+            for (id, label) in &g.windows {
+                let one: Vec<&Item> = running.iter().copied().filter(|i| i.id == *id).collect();
+                wanted.push((label.clone(), state(&one)));
+            }
+        }
+        let mut last = LAST.lock().unwrap();
+        let last = last.get_or_insert_with(HashMap::new);
+        last.retain(|label, _| wanted.iter().any(|(l, _)| l == label));
+        for (label, s) in wanted {
+            if last.insert(label.clone(), s) == Some(s) {
+                continue;
+            }
+            let Some(w) = self.app.get_webview_window(&label) else {
+                // Not open (yet): try again on the next tick.
+                last.remove(&label);
+                continue;
+            };
+            let bar = match s {
+                NONE => ProgressBarState { status: Some(ProgressBarStatus::None), progress: None },
+                PULSE => ProgressBarState { status: Some(ProgressBarStatus::Indeterminate), progress: None },
+                p => ProgressBarState { status: Some(ProgressBarStatus::Normal), progress: Some(p) },
+            };
+            let _ = w.set_progress_bar(bar);
+        }
     }
 
     fn changed(&self) {

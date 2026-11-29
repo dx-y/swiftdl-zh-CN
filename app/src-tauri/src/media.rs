@@ -41,15 +41,15 @@ pub fn is_media_url(url: &str) -> bool {
     SITES.iter().any(|s| host == *s || host.ends_with(&format!(".{s}")))
 }
 
-/// Spotify 的音乐有版权保护，任何下载器都无法保存。
-pub const SPOTIFY_MSG: &str = "Spotify 的音乐有版权保护，SwiftDL 无法下载。";
+/// Spotify's music is copy-protected, so no downloader can save it.
+pub const SPOTIFY_MSG: &str = "Spotify's music is copy-protected, so SwiftDL can't download it.";
 
 pub fn is_spotify(url: &str) -> bool {
     url::Url::parse(url).ok().and_then(|u| u.host_str().map(|h| h.to_ascii_lowercase())).is_some_and(|h| h == "spotify.com" || h.ends_with(".spotify.com"))
 }
 
-/// YouTube 播放列表页（/playlist?list=...）。只带 `list=` 的观看链接
-/// 属于列表中的单个视频，仍按单个视频处理。
+/// A YouTube playlist page (/playlist?list=...). A watch link that only carries
+/// `list=` is one video from a playlist and stays one video.
 pub fn is_playlist_url(url: &str) -> bool {
     let Ok(u) = url::Url::parse(url) else { return false };
     let host = u.host_str().unwrap_or("").to_ascii_lowercase();
@@ -72,7 +72,7 @@ pub struct Playlist {
     pub entries: Vec<PlaylistEntry>,
 }
 
-/// yt-dlp 返回的扁平播放列表结果，剔除已失效的视频。
+/// yt-dlp's flat playlist answer, without the videos that are gone.
 fn parse_playlist(v: &Value) -> Result<Playlist> {
     let entries: Vec<PlaylistEntry> = v["entries"]
         .as_array()
@@ -93,12 +93,12 @@ fn parse_playlist(v: &Value) -> Result<Playlist> {
         .take(500)
         .collect();
     if entries.is_empty() {
-        bail!("该播放列表中没有 SwiftDL 可下载的视频");
+        bail!("that playlist has no videos SwiftDL can download");
     }
-    Ok(Playlist { title: v["title"].as_str().unwrap_or("播放列表").to_string(), entries })
+    Ok(Playlist { title: v["title"].as_str().unwrap_or("Playlist").to_string(), entries })
 }
 
-/// 播放列表中的视频，供用户挑选。
+/// The videos in a playlist, for the person to choose from.
 pub async fn playlist(client: &Client, url: &str, headers: Vec<(String, String)>) -> Result<Playlist> {
     if is_spotify(url) {
         bail!("{SPOTIFY_MSG}");
@@ -106,11 +106,11 @@ pub async fn playlist(client: &Client, url: &str, headers: Vec<(String, String)>
     let tools = ensure_tools(client, &PROBE_NOTE, false).await?;
     *PROBE_NOTE.lock().unwrap() = None;
     let json = ytdlp_run(tools.ytdlp, url.to_string(), headers, false, &["--flat-playlist", "--yes-playlist"]).await?;
-    parse_playlist(&serde_json::from_slice(&json).context("yt-dlp 返回了无法识别的内容")?)
+    parse_playlist(&serde_json::from_slice(&json).context("yt-dlp gave an unexpected answer")?)
 }
 
-/// 播放列表选项对应的格式、扩展名与分类。
-/// 音频取最佳 AAC；视频最高 1080p 或最佳画质。
+/// What a playlist choice means: the format, the file's extension and its category.
+/// Audio is the best AAC; video is up to 1080p or the best there is.
 pub fn playlist_format(mode: &str) -> (&'static str, &'static str, &'static str) {
     match mode {
         "audio" => ("ba[ext=m4a]/ba", "m4a", "Music"),
@@ -119,7 +119,7 @@ pub fn playlist_format(mode: &str) -> (&'static str, &'static str, &'static str)
     }
 }
 
-/// 媒体下载的实时状态文案（"正在合并视频与音频"）。
+/// Live status text for a media download ("正在合并视频与音频").
 pub type Note = Arc<Mutex<Option<String>>>;
 
 fn set_note(note: &Note, text: impl Into<String>) {
@@ -281,11 +281,11 @@ async fn ensure_tools(client: &Client, note: &Note, need_ffmpeg: bool) -> Result
         crate::log::line(&format!("ffmpeg not found ({}: {:?}), downloading it", own.display(), std::fs::metadata(&own).err()));
         let zip = tools_dir().join("ffmpeg.zip");
         let url = "https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl-shared.zip";
-        fetch(client, url, &zip, note, "正在获取 ffmpeg").await.context("无法下载 ffmpeg")?;
+        fetch(client, url, &zip, note, "正在获取 ffmpeg").await.context("couldn't download ffmpeg")?;
         set_note(note, "正在解压 ffmpeg");
         let unpacked = unpack_ffmpeg(&zip, &tools_dir().join("ffmpeg"));
         let _ = std::fs::remove_file(&zip);
-        unpacked.context("无法解压 ffmpeg")?;
+        unpacked.context("couldn't unpack ffmpeg")?;
     }
     *note.lock().unwrap() = None;
     Ok(Tools { ytdlp, ffmpeg: ffmpeg_dir() })
@@ -322,7 +322,7 @@ async fn fetch(client: &Client, url: &str, dest: &Path, note: &Note, label: &str
     ticker.abort();
     match done? {
         Outcome::Completed => Ok(()),
-        Outcome::Paused => bail!("下载已停止"),
+        Outcome::Paused => bail!("the download stopped"),
     }
 }
 
@@ -343,7 +343,7 @@ fn unpack_ffmpeg(zip: &Path, dest: &Path) -> Result<()> {
         out.write_all(&buf)?;
     }
     if !dest.join(FFMPEG_EXE).exists() {
-        bail!("压缩包中没有 ffmpeg");
+        bail!("ffmpeg wasn't in the archive");
     }
     Ok(())
 }
@@ -540,7 +540,7 @@ async fn ytdlp_run(ytdlp: PathBuf, url: String, headers: Vec<(String, String)>, 
         // write to it ("[Errno 22] Invalid argument", seen on Bilibili).
         let (mut so, so_w) = os_pipe::pipe()?;
         let (mut se, se_w) = os_pipe::pipe()?;
-        let mut child = cmd.arg(&url).stdout(so_w).stderr(se_w).spawn().context("无法启动 yt-dlp")?;
+        let mut child = cmd.arg(&url).stdout(so_w).stderr(se_w).spawn().context("couldn't start yt-dlp")?;
         // The command still holds the write ends; without this the readers never see the end.
         drop(cmd);
         // Read both pipes on their own threads so a full pipe can't stall yt-dlp.
@@ -655,7 +655,7 @@ async fn wait_for_lookup(url: &str) -> Option<PathBuf> {
 
 async fn read_info(ytdlp: PathBuf, url: String, headers: Vec<(String, String)>, with_js: bool) -> Result<MediaInfo> {
     let stdout = ytdlp_json(ytdlp, url, headers, with_js).await?;
-    let info: Value = serde_json::from_slice(&stdout).context("yt-dlp 返回了无法理解的结果")?;
+    let info: Value = serde_json::from_slice(&stdout).context("yt-dlp gave an unexpected answer")?;
     Ok(MediaInfo {
         title: info["title"].as_str().unwrap_or("video").to_string(),
         site: info["extractor_key"].as_str().unwrap_or("").to_string(),
@@ -734,17 +734,17 @@ fn qualities(info: &Value) -> Vec<Quality> {
 fn last_error(stderr: &str) -> Option<String> {
     let e = stderr.lines().rev().find_map(|l| l.strip_prefix("ERROR: ")).map(|e| e.trim().to_string())?;
     if e.contains("Requested format is not available") && js_runtime().is_none() {
-        return Some("该网站需要为 yt-dlp 提供 JavaScript 运行环境。请安装 Node.js 或 Deno 后重试。".into());
+        return Some("This site needs a JavaScript runtime for yt-dlp. Install Node.js or Deno, then try again.".into());
     }
     // A stream address the site no longer serves: links like these expire, or
     // work once, and "generic" is yt-dlp's name for a plain address.
     if e.contains("[generic]") && (e.contains("HTTP Error 404") || e.contains("HTTP Error 403") || e.contains("HTTP Error 410")) {
-        return Some("该网站已不再提供这个视频流链接。这类链接会过期或只能使用一次：请在浏览器中重新播放该视频，再用 SwiftDL 下载。".into());
+        return Some("The site no longer gives out this stream link. Such links can expire or work only once: play the video again in the browser, then use SwiftDL on it.".into());
     }
     // yt-dlp's advice names its own flags, which mean nothing here.
     let lower = e.to_lowercase();
     if lower.contains("--cookies") || lower.contains("logged-in") || lower.contains("authentication is required") || lower.contains("login required") {
-        return Some("该网站需要登录后才能下载。请在已登录的浏览器中使用 SwiftDL 扩展下载，以便带上你的登录状态。".into());
+        return Some("This site needs you to be signed in. Download it with the SwiftDL extension in a browser where you're signed in, so your session is passed on.".into());
     }
     Some(e)
 }
@@ -768,7 +768,7 @@ pub async fn run(client: &Client, job: Job, progress: Arc<Progress>, note: Note,
     let merges = job.format.contains('+') || stream;
     let tools = ensure_tools(client, &note, merges).await?;
     if merges && tools.ffmpeg.is_none() {
-        bail!("合并视频与音频需要 ffmpeg，请先安装后重试（brew install ffmpeg，或 sudo apt install ffmpeg）。");
+        bail!("Joining video and audio needs ffmpeg. Install it (brew install ffmpeg, or sudo apt install ffmpeg) and try again.");
     }
     if cancel.is_cancelled() {
         return Ok(Outcome::Paused);
@@ -812,8 +812,8 @@ pub async fn run(client: &Client, job: Job, progress: Arc<Progress>, note: Note,
             progress.downloaded.store(size, Ordering::Relaxed);
             Ok(Outcome::Completed)
         }
-        Some(true) => Err(anyhow!("yt-dlp 已结束，但没有生成文件")),
-        Some(false) => Err(anyhow!(last_error(&stderr).unwrap_or_else(|| "yt-dlp 因出错而停止".into()))),
+        Some(true) => Err(anyhow!("yt-dlp finished but the file wasn't created")),
+        Some(false) => Err(anyhow!(last_error(&stderr).unwrap_or_else(|| "yt-dlp stopped with an error".into()))),
     }
 }
 
@@ -962,7 +962,7 @@ async fn attempt(tools: &Tools, job: &Job, progress: &Arc<Progress>, note: &Note
     // Plain anonymous pipes; see ytdlp_json.
     let (stdout, out_w) = os_pipe::pipe()?;
     let (mut stderr, err_w) = os_pipe::pipe()?;
-    let child = cmd.stdout(out_w).stderr(err_w).spawn().context("无法启动 yt-dlp")?;
+    let child = cmd.stdout(out_w).stderr(err_w).spawn().context("couldn't start yt-dlp")?;
     drop(cmd);
 
     let errors = Arc::new(Mutex::new(String::new()));
@@ -1084,14 +1084,14 @@ mod tests {
     #[test]
     fn sign_in_errors_are_put_plainly() {
         let vimeo = "ERROR: [vimeo] 1: The web client only works when logged-in. Use --cookies, --cookies-from-browser, --username and --password";
-        assert!(super::last_error(vimeo).unwrap().starts_with("该网站需要登录后才能下载"));
+        assert!(super::last_error(vimeo).unwrap().starts_with("This site needs you to be signed in"));
         assert_eq!(super::last_error("ERROR: [x] 1: Video unavailable").unwrap(), "[x] 1: Video unavailable");
     }
 
     #[test]
     fn expired_stream_links_are_explained() {
         let e = "ERROR: [generic] 82134615: Unable to download webpage: HTTP Error 404: Not Found (caused by <HTTPError 404: Not Found>)";
-        assert!(super::last_error(e).unwrap().starts_with("该网站已不再提供这个视频流链接"));
+        assert!(super::last_error(e).unwrap().starts_with("The site no longer gives out this stream link"));
     }
 
     #[test]

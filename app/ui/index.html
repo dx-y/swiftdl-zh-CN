@@ -11,8 +11,8 @@
     <aside class="sidebar">
       <div class="side-top" data-tauri-drag-region>
         <div class="brand" data-tauri-drag-region><img src="logo.svg" alt="" width="20" height="20"><span>SwiftDL</span></div>
-        <button class="sq-btn" id="btn-palette" title="搜索与命令（Ctrl K）"><i data-icon="search"></i></button>
-        <button class="sq-btn bordered" id="btn-add" title="新建下载（Ctrl N）"><i data-icon="compose"></i></button>
+        <button class="sq-btn" id="btn-palette" title="Search and commands (Ctrl K)"><i data-icon="search"></i></button>
+        <button class="sq-btn bordered" id="btn-add" title="New download (Ctrl N)"><i data-icon="compose"></i></button>
       </div>
       <nav class="nav" id="nav"></nav>
       <div class="side-bottom">
@@ -68,7 +68,7 @@
   <dialog id="dlg-palette" class="modal palette">
     <div class="pal-input"><i data-icon="search"></i><input id="pal-q" placeholder="搜索下载或输入命令…" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>
     <div class="pal-list" id="pal-list"></div>
-    <div class="pal-foot"><span><kbd>↑</kbd><kbd>↓</kbd> 移动</span><span><kbd>Enter</kbd> 选择</span><span><kbd>Esc</kbd> 关闭</span></div>
+    <div class="pal-foot"><span><kbd>↑</kbd><kbd>↓</kbd> navigate</span><span><kbd>Enter</kbd> select</span><span><kbd>Esc</kbd> close</span></div>
   </dialog>
 
   <!-- New download -->
@@ -160,10 +160,10 @@
           </div>
           <div class="set-group">
             <label class="set-row"><div class="sr-text"><b>接管浏览器下载前先确认</b><span>浏览器发起下载时先显示“新建下载”窗口</span></div><span class="switch"><input type="checkbox" id="set-ask"><i></i></span></label>
-            <div class="set-row col"><div class="sr-text"><b>视频链接</b><span>下载视频时的处理方式。跳过窗口即可立即开始。</span></div>
-              <div class="seg" id="set-videodef"><button type="button" data-v="ask">每次询问</button><button type="button" data-v="high">最高 1080p</button><button type="button" data-v="best">最佳画质</button><button type="button" data-v="audio">仅音频</button></div></div>
-            <label class="set-row"><div class="sr-text"><b>开机启动</b><span>登录时在托盘中静默启动，让浏览器扩展始终有 SwiftDL 可以接收下载任务</span></div><span class="switch"><input type="checkbox" id="set-startup"><i></i></span></label>
+            <div class="set-row col"><div class="sr-text"><b>视频链接</b><span>What to do when you download a video. Skip the window to start right away.</span></div>
+              <div class="seg" id="set-videodef"><button type="button" data-v="ask">Ask each time</button><button type="button" data-v="high">Up to 1080p</button><button type="button" data-v="best">Best available</button><button type="button" data-v="audio">仅音频</button></div></div>
             <label class="set-row"><div class="sr-text"><b>通知</b><span>下载完成后通知我</span></div><span class="switch"><input type="checkbox" id="set-notify"><i></i></span></label>
+            <label class="set-row"><div class="sr-text"><b>开机启动</b><span>登录时在托盘中静默启动，让浏览器扩展始终有 SwiftDL 可以接收下载任务</span></div><span class="switch"><input type="checkbox" id="set-startup"><i></i></span></label>
             <label class="set-row"><div class="sr-text"><b>监听剪贴板</b><span>复制下载链接后切换到 SwiftDL 时，提示是否下载</span></div><span class="switch"><input type="checkbox" id="set-clip"><i></i></span></label>
             <label class="set-row"><div class="sr-text"><b>自动解压压缩包</b><span>.zip、.tar.gz 或 .7z 下载完成后解压到同目录文件夹</span></div><span class="switch"><input type="checkbox" id="set-extract"><i></i></span></label>
           </div>
@@ -189,7 +189,7 @@
             </div>
           </div>
           <div class="set-group">
-            <div class="set-row"><div class="sr-text"><b>代理</b><span>例如 http://127.0.0.1:8080 或 socks5://127.0.0.1:1080。留空则跟随系统。重启 SwiftDL 后生效。</span></div><input id="set-proxy" class="txt" placeholder="无" spellcheck="false" autocomplete="off"></div>
+            <div class="set-row"><div class="sr-text"><b>代理</b><span>例如 http://127.0.0.1:8080 或 socks5://127.0.0.1:1080。留空则跟随系统。重启 SwiftDL 后生效。</span></div><input id="set-proxy" class="txt" placeholder="None" spellcheck="false" autocomplete="off"></div>
             <div class="set-row"><div class="sr-text"><b>Debrid 服务</b><span>该服务支持的网盘链接将通过你的账号下载。</span></div>
               <div class="seg" id="set-debrid-provider"><button type="button" data-v="realdebrid">Real-Debrid</button><button type="button" data-v="alldebrid">AllDebrid</button><button type="button" data-v="premiumize">Premiumize</button></div></div>
             <div class="set-row"><div class="sr-text"><b>Debrid API 令牌</b><span>见服务商账户页：real-debrid.com/apitoken、alldebrid.com/apikeys 或 premiumize.me/account。</span></div><input id="set-debrid" class="txt" type="password" placeholder="未使用" spellcheck="false" autocomplete="off"></div>
@@ -200,7 +200,7 @@
             <label class="set-row"><div class="sr-text"><b>兼容 aria2 的 API</b><span>允许 AriaNg 等工具和脚本控制 SwiftDL。仅限本机，每次调用都需要密钥。重启 SwiftDL 后生效。</span></div><span class="switch"><input type="checkbox" id="set-api"><i></i></span></label>
             <div class="set-row"><div class="sr-text"><b>端口</b><span id="set-api-hint">用 http://127.0.0.1:6800 打开网页远程控制</span></div><input id="set-api-port" class="txt" type="number" min="1024" max="65535" placeholder="6800"></div>
             <div class="set-row"><div class="sr-text"><b>密钥</b><span>每次调用以 token:SECRET 形式使用</span></div><input id="set-api-secret" class="txt" spellcheck="false" autocomplete="off" placeholder="开启时自动生成"></div>
-            <label class="set-row"><div class="sr-text"><b>允许局域网内其他设备访问</b><span>供手机使用。同一 Wi-Fi 下知道密钥的任何人都能控制 SwiftDL，且连接未加密，请只在可信任的网络中使用。密钥至少 12 位。</span></div><span class="switch"><input type="checkbox" id="set-api-lan"><i></i></span></label>
+            <label class="set-row"><div class="sr-text"><b>允许局域网内其他设备访问</b><span>For a phone. Anyone on your Wi-Fi who knows the secret could control SwiftDL, and the connection isn't encrypted, so only use a network you trust. Needs a secret of 12 or more characters.</span></div><span class="switch"><input type="checkbox" id="set-api-lan"><i></i></span></label>
           </div>
           <h2>自动化</h2>
           <div class="set-group">
@@ -239,7 +239,7 @@
   <dialog id="dlg-ext" class="modal guide">
     <form method="dialog">
       <h3>添加浏览器扩展</h3>
-      <p class="muted">扩展随 SwiftDL 附带，四步即可装好；连接成功后本窗口会立刻识别。</p>
+      <p class="muted">The extension came with SwiftDL. Add it in four steps; this window notices as soon as it connects.</p>
       <ol class="guide-steps">
         <li><span class="step">1</span><div><b>打开扩展管理页</b><span id="ext-step1">类型 <code>chrome://extensions</code> 在地址栏中</span><span class="guide-browsers" id="ext-browsers"></span></div></li>
         <li><span class="step">2</span><div><b>打开“开发者模式”</b><span>开关在该页面右上角</span></div></li>
@@ -249,7 +249,7 @@
       <p class="guide-wait" id="ext-wait">正在等待扩展连接…</p>
       <p class="guide-note">请使用此文件夹而非另存的副本：只要 SwiftDL 已安装，它就会一直存在，并在 SwiftDL 更新时刷新。</p>
       <p class="guide-note"><b>出现两个下载窗口？</b> 在浏览器下载设置中关闭“下载前询问每个文件的保存位置”。否则浏览器会先询问，SwiftDL 无法接管。</p>
-      <p class="guide-note"><b>Firefox：</b> 也可以直接从 <a href="#" id="ext-ff-store">Firefox 扩展商店</a> 获取。</p>
+      <p class="guide-note"><b>Firefox：</b> 获取地址： <a href="#" id="ext-ff-store">Firefox 扩展商店</a> instead.</p>
       <div class="confirm-foot">
         <button value="close" class="btn">完成</button>
         <button type="button" class="btn primary" id="ext-open">打开扩展文件夹</button>
