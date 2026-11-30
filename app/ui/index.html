@@ -11,8 +11,8 @@
     <aside class="sidebar">
       <div class="side-top" data-tauri-drag-region>
         <div class="brand" data-tauri-drag-region><img src="logo.svg" alt="" width="20" height="20"><span>SwiftDL</span></div>
-        <button class="sq-btn" id="btn-palette" title="Search and commands (Ctrl K)"><i data-icon="search"></i></button>
-        <button class="sq-btn bordered" id="btn-add" title="New download (Ctrl N)"><i data-icon="compose"></i></button>
+        <button class="sq-btn" id="btn-palette" title="搜索与命令（Ctrl K）"><i data-icon="search"></i></button>
+        <button class="sq-btn bordered" id="btn-add" title="新建下载（Ctrl N）"><i data-icon="compose"></i></button>
       </div>
       <nav class="nav" id="nav"></nav>
       <div class="side-bottom">
@@ -68,7 +68,7 @@
   <dialog id="dlg-palette" class="modal palette">
     <div class="pal-input"><i data-icon="search"></i><input id="pal-q" placeholder="搜索下载或输入命令…" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>
     <div class="pal-list" id="pal-list"></div>
-    <div class="pal-foot"><span><kbd>↑</kbd><kbd>↓</kbd> navigate</span><span><kbd>Enter</kbd> select</span><span><kbd>Esc</kbd> close</span></div>
+    <div class="pal-foot"><span><kbd>↑</kbd><kbd>↓</kbd> 导航</span><span><kbd>Enter</kbd> 选择</span><span><kbd>Esc</kbd> 关闭</span></div>
   </dialog>
 
   <!-- New download -->
@@ -157,21 +157,21 @@
           <div class="set-group">
             <div class="set-row"><div class="sr-text"><b>下载目录</b><span id="set-dir"></span></div><button type="button" class="btn sm" id="set-browse">更改…</button></div>
             <label class="set-row"><div class="sr-text"><b>按文件类型分类</b><span>按视频、音乐、程序、压缩包等类型分别保存到子文件夹</span></div><span class="switch"><input type="checkbox" id="set-sort"><i></i></span></label>
-            <div class="set-row"><div class="sr-text"><b>Categories</b><span id="set-cats-sum">Folders and file types for each category</span></div><button type="button" class="btn sm" id="set-cats-edit">Edit…</button></div>
+            <div class="set-row"><div class="sr-text"><b>分类</b><span id="set-cats-sum">为每个分类设置文件夹与文件类型</span></div><button type="button" class="btn sm" id="set-cats-edit">编辑…</button></div>
             <div class="set-row col cats-edit" id="set-cats-panel" hidden>
-              <div class="cats-head"><span>Category</span><span>Folder</span><span>File types</span></div>
+              <div class="cats-head"><span>分类</span><span>文件夹</span><span>文件类型</span></div>
               <div id="set-cats"></div>
-              <div class="cats-foot"><span class="muted">A folder name goes inside the download folder; a full path can be anywhere. Empty saves into the download folder.</span><button type="button" class="link-btn" id="set-cats-reset">Restore defaults</button></div>
+              <div class="cats-foot"><span class="muted">只写文件夹名时表示下载目录下的子文件夹；也可以填完整路径。留空则直接保存在下载目录。</span><button type="button" class="link-btn" id="set-cats-reset">恢复默认</button></div>
             </div>
           </div>
           <div class="set-group">
             <label class="set-row"><div class="sr-text"><b>接管浏览器下载前先确认</b><span>浏览器发起下载时先显示“新建下载”窗口</span></div><span class="switch"><input type="checkbox" id="set-ask"><i></i></span></label>
-            <div class="set-row col"><div class="sr-text"><b>视频链接</b><span>What to do when you download a video. Skip the window to start right away.</span></div>
-              <div class="seg" id="set-videodef"><button type="button" data-v="ask">Ask each time</button><button type="button" data-v="high">Up to 1080p</button><button type="button" data-v="best">Best available</button><button type="button" data-v="audio">仅音频</button></div></div>
-            <div class="set-row"><div class="sr-text"><b>Subtitles</b><span>Languages to add, like en or en, hi</span></div><input id="set-subs" class="txt" placeholder="None" spellcheck="false" autocomplete="off"></div>
-            <div class="set-row col"><div class="sr-text"><b>Sponsor segments</b><span>Sponsor reads in YouTube videos, found by SponsorBlock</span></div>
-              <div class="seg" id="set-sponsor"><button type="button" data-v="off">Keep</button><button type="button" data-v="mark">Mark as chapters</button><button type="button" data-v="remove">Cut out</button></div></div>
-            <label class="set-row"><div class="sr-text"><b>Title and cover</b><span>Save the title, channel, chapters and thumbnail into video and music files</span></div><span class="switch"><input type="checkbox" id="set-vinfo"><i></i></span></label>
+            <div class="set-row col"><div class="sr-text"><b>视频链接</b><span>下载视频时的处理方式。跳过该窗口即立即开始下载。</span></div>
+              <div class="seg" id="set-videodef"><button type="button" data-v="ask">每次询问</button><button type="button" data-v="high">最高 1080p</button><button type="button" data-v="best">最佳可用画质</button><button type="button" data-v="audio">仅音频</button></div></div>
+            <div class="set-row"><div class="sr-text"><b>字幕</b><span>要添加的字幕语言，如 zh 或 zh, en</span></div><input id="set-subs" class="txt" placeholder="无" spellcheck="false" autocomplete="off"></div>
+            <div class="set-row col"><div class="sr-text"><b>赞助片段</b><span>YouTube 视频中的赞助口播片段（由 SponsorBlock 识别）</span></div>
+              <div class="seg" id="set-sponsor"><button type="button" data-v="off">保留</button><button type="button" data-v="mark">标记为章节</button><button type="button" data-v="remove">剪除</button></div></div>
+            <label class="set-row"><div class="sr-text"><b>标题与封面</b><span>把标题、频道、章节与封面图片写入视频和音乐文件</span></div><span class="switch"><input type="checkbox" id="set-vinfo"><i></i></span></label>
             <label class="set-row"><div class="sr-text"><b>通知</b><span>下载完成后通知我</span></div><span class="switch"><input type="checkbox" id="set-notify"><i></i></span></label>
             <label class="set-row"><div class="sr-text"><b>开机启动</b><span>登录时在托盘中静默启动，让浏览器扩展始终有 SwiftDL 可以接收下载任务</span></div><span class="switch"><input type="checkbox" id="set-startup"><i></i></span></label>
             <label class="set-row"><div class="sr-text"><b>监听剪贴板</b><span>复制下载链接后切换到 SwiftDL 时，提示是否下载</span></div><span class="switch"><input type="checkbox" id="set-clip"><i></i></span></label>
@@ -199,19 +199,19 @@
             </div>
           </div>
           <div class="set-group">
-            <div class="set-row"><div class="sr-text"><b>代理</b><span>例如 http://127.0.0.1:8080 或 socks5://127.0.0.1:1080。留空则跟随系统。重启 SwiftDL 后生效。</span></div><input id="set-proxy" class="txt" placeholder="None" spellcheck="false" autocomplete="off"></div>
+            <div class="set-row"><div class="sr-text"><b>代理</b><span>例如 http://127.0.0.1:8080 或 socks5://127.0.0.1:1080。留空则跟随系统。重启 SwiftDL 后生效。</span></div><input id="set-proxy" class="txt" placeholder="无" spellcheck="false" autocomplete="off"></div>
             <div class="set-row"><div class="sr-text"><b>Debrid 服务</b><span>该服务支持的网盘链接将通过你的账号下载。</span></div>
               <div class="seg" id="set-debrid-provider"><button type="button" data-v="realdebrid">Real-Debrid</button><button type="button" data-v="alldebrid">AllDebrid</button><button type="button" data-v="premiumize">Premiumize</button></div></div>
             <div class="set-row"><div class="sr-text"><b>Debrid API 令牌</b><span>见服务商账户页：real-debrid.com/apitoken、alldebrid.com/apikeys 或 premiumize.me/account。</span></div><input id="set-debrid" class="txt" type="password" placeholder="未使用" spellcheck="false" autocomplete="off"></div>
             <div class="set-row"><div class="sr-text"><b>网络出口地址</b><span>只从该地址（例如 VPN 网卡）发出下载。该地址消失时下载会停止，而不会改走其他线路。重启 SwiftDL 后生效。</span></div><input id="set-bind" class="txt" placeholder="任意" spellcheck="false" autocomplete="off"></div>
           </div>
-          <h2>AI assistants</h2>
+          <h2>AI 助手</h2>
           <div class="set-group">
-            <div class="set-row"><div class="sr-text"><b>Connect an AI assistant</b><span>Let Claude and other assistants add downloads and check on them, through MCP</span></div><button type="button" class="btn sm" id="set-ai">Set up…</button></div>
+            <div class="set-row"><div class="sr-text"><b>连接 AI 助手</b><span>通过 MCP 让 Claude 等助手添加下载并查看下载进度</span></div><button type="button" class="btn sm" id="set-ai">开始设置…</button></div>
           </div>
-          <h2>Your phone</h2>
+          <h2>手机</h2>
           <div class="set-group">
-            <div class="set-row"><div class="sr-text"><b>Connect your phone</b><span>Send links to this PC and follow downloads from your phone, on the same Wi-Fi</span></div><button type="button" class="btn sm" id="set-phone">Show code…</button></div>
+            <div class="set-row"><div class="sr-text"><b>连接手机</b><span>在同一 Wi-Fi 下用手机发送链接到本机，并随时查看下载进度</span></div><button type="button" class="btn sm" id="set-phone">显示二维码…</button></div>
           </div>
           <h2>本地 API</h2>
           <div class="set-group">
@@ -257,7 +257,7 @@
   <dialog id="dlg-ext" class="modal guide">
     <form method="dialog">
       <h3>添加浏览器扩展</h3>
-      <p class="muted">The extension came with SwiftDL. Add it in four steps; this window notices as soon as it connects.</p>
+      <p class="muted">扩展已随 SwiftDL 一同提供。四步即可添加；连接成功后本窗口会自动识别。</p>
       <ol class="guide-steps">
         <li><span class="step">1</span><div><b>打开扩展管理页</b><span id="ext-step1">类型 <code>chrome://extensions</code> 在地址栏中</span><span class="guide-browsers" id="ext-browsers"></span></div></li>
         <li><span class="step">2</span><div><b>打开“开发者模式”</b><span>开关在该页面右上角</span></div></li>
@@ -267,7 +267,7 @@
       <p class="guide-wait" id="ext-wait">正在等待扩展连接…</p>
       <p class="guide-note">请使用此文件夹而非另存的副本：只要 SwiftDL 已安装，它就会一直存在，并在 SwiftDL 更新时刷新。</p>
       <p class="guide-note"><b>出现两个下载窗口？</b> 在浏览器下载设置中关闭“下载前询问每个文件的保存位置”。否则浏览器会先询问，SwiftDL 无法接管。</p>
-      <p class="guide-note"><b>Firefox：</b> 获取地址： <a href="#" id="ext-ff-store">Firefox 扩展商店</a> instead.</p>
+      <p class="guide-note"><b>Firefox：</b> 在 <a href="#" id="ext-ff-store">Firefox 扩展商店</a> 获取扩展。</p>
       <div class="confirm-foot">
         <button value="close" class="btn">完成</button>
         <button type="button" class="btn primary" id="ext-open">打开扩展文件夹</button>
@@ -289,7 +289,7 @@
 
   <dialog id="dlg-ai" class="modal confirm phone ai">
     <form method="dialog">
-      <h3>Connect an AI assistant</h3>
+      <h3>连接 AI 助手</h3>
       <div id="ai-body"></div>
       <div class="confirm-foot"><button value="cancel" class="btn">完成</button></div>
     </form>
@@ -297,7 +297,7 @@
 
   <dialog id="dlg-phone" class="modal confirm phone">
     <form method="dialog">
-      <h3>Connect your phone</h3>
+      <h3>连接手机</h3>
       <div id="phone-body"></div>
       <div class="confirm-foot"><button value="cancel" class="btn">完成</button></div>
     </form>

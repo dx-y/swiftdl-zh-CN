@@ -1,5 +1,5 @@
 // SwiftDL page helper.
-// - Shows a "Download video" button over video players. Clicking it lists
+// - Shows a "下载视频" button over video players. Clicking it lists
 //   the media files the page loaded and sends the chosen one to SwiftDL.
 // - Alt+click on a link tells the background to let the browser handle
 //   that one download itself.
@@ -44,7 +44,7 @@
       * { box-sizing: border-box; font-family: "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui, sans-serif; }
       /* max-content: anchored at the video's right edge, the wrap would
          otherwise only get the space left before the window edge, and on a
-         large video "Download video" broke onto two lines. */
+         large video "下载视频" broke onto two lines. */
       .wrap { position: fixed; width: max-content; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; transform: translateX(-100%); opacity: 0; transition: opacity .15s; pointer-events: none; }
       .wrap.on { opacity: 1; pointer-events: auto; }
       .btn { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px 0 7px; white-space: nowrap; border: 0; border-radius: 8px;
@@ -83,7 +83,7 @@
       .panel:not(.note) .msg { padding: 8px 8px 10px; color: #a4a8b1; }
       .msg.err { color: #f0b3ae; }
     </style>
-    <div class="wrap"><button class="btn" title="Download with SwiftDL">${LOGO}<span>Download video</span><svg class="chev" width="10" height="10" viewBox="0 0 10 10"><path d="M2 3.5l3 3 3-3" stroke="#fff" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg><svg class="tick" width="11" height="11" viewBox="0 0 12 12"><path d="M2.4 6.3l2.4 2.4 4.8-5.2" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div class="panel"></div></div>`;
+    <div class="wrap"><button class="btn" title="用 SwiftDL 下载">${LOGO}<span>下载视频</span><svg class="chev" width="10" height="10" viewBox="0 0 10 10"><path d="M2 3.5l3 3 3-3" stroke="#fff" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg><svg class="tick" width="11" height="11" viewBox="0 0 12 12"><path d="M2.4 6.3l2.4 2.4 4.8-5.2" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div class="panel"></div></div>`;
     wrap = root.querySelector(".wrap");
     btn = root.querySelector(".btn");
     panel = root.querySelector(".panel");
@@ -106,7 +106,7 @@
   }
   // The button says what is happening itself; "Sent" gets a tick.
   function label(text, done = false) {
-    btn.querySelector("span").textContent = text || "Download video";
+    btn.querySelector("span").textContent = text || "下载视频";
     btn.classList.toggle("done", done);
   }
 
@@ -193,7 +193,7 @@
     if (hls?.qualities?.length) { qualityMenu(hls.url, title(), hls.qualities); return; }
     if (hls && (await streamMenu(hls.url))) return;
     if (onVideoSite()) return grab(location.href, title());
-    note("Looking for downloadable files…");
+    note("正在查找可下载的文件…");
     const items = [...(res?.items || [])];
     const src = video?.currentSrc;
     if (src && /^https?:/i.test(src) && !items.some((m) => m.url === src)) items.unshift({ url: src, kind: "file", mime: "video/mp4", size: 0 });
@@ -212,7 +212,7 @@
       }).join("");
     }
     if (stream) {
-      html += `<div class="head">Stream</div><button class="item" data-url="${encodeURI(stream.url).replace(/"/g, "%22")}" data-name="${name.replace(/"/g, "'")}.mp4"><span class="tag stream">${stream.kind.toUpperCase()}</span><span class="meta"><b>This video</b><span>Choose the quality in SwiftDL</span></span></button>`;
+      html += `<div class="head">Stream</div><button class="item" data-url="${encodeURI(stream.url).replace(/"/g, "%22")}" data-name="${name.replace(/"/g, "'")}.mp4"><span class="tag stream">${stream.kind.toUpperCase()}</span><span class="meta"><b>This video</b><span>在 SwiftDL 中选择画质</span></span></button>`;
     }
     if (!files.length && !stream) html = `<div class="msg">No downloadable file found yet. Play the video for a moment, then try again.</div>`;
     panel.classList.remove("note");
@@ -224,9 +224,9 @@
   // already open until they're reloaded.
   function failure(error) {
     const text = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
-    if (/context invalidated|receiving end does not exist/i.test(error) || !chrome.runtime?.id) return "SwiftDL's extension was updated. Reload this page and try again.";
-    if (/host not found|not allowed/i.test(error)) return "SwiftDL isn't set up in this browser yet. Open the SwiftDL app once, then try again.";
-    return `SwiftDL couldn't take this download: ${text(error) || "no answer from the app"}.`;
+    if (/context invalidated|receiving end does not exist/i.test(error) || !chrome.runtime?.id) return "SwiftDL 扩展已更新，请刷新本页后重试。";
+    if (/host not found|not allowed/i.test(error)) return "此浏览器尚未完成 SwiftDL 配置，请先打开一次 SwiftDL 应用后重试。";
+    return `SwiftDL 无法接管该下载：${text(error) || "应用无响应"}。`;
   }
 
   // ---------- YouTube: qualities straight from the page ----------
@@ -290,7 +290,7 @@
     }));
   }
   async function streamMenu(url) {
-    note("Reading qualities…");
+    note("正在读取画质…");
     let res;
     try { res = await chrome.runtime.sendMessage({ type: "streamQualities", url }); } catch { res = null; }
     if (!res?.qualities?.length) return false;
@@ -301,11 +301,11 @@
   async function grab(url, filename, extra = {}) {
     // Close the menu; the button itself reports progress.
     setOpen(false);
-    label("Sending…");
+    label("正在发送…");
     let res;
     try { res = await chrome.runtime.sendMessage({ type: "grab", url: decodeURI(url), filename, ...extra }); } catch (e) { res = { ok: false, error: String(e?.message || e) }; }
     if (res?.ok) {
-      label("Sent", true);
+      label("已发送", true);
       setTimeout(() => { label(); scheduleHide(); }, 1800);
     } else {
       label();

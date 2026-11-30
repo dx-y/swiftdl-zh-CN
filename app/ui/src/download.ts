@@ -58,7 +58,7 @@ async function addDownload(req: AddRequest): Promise<number | null> {
 async function confirmView(token: number) {
   setTitle("新建下载");
   const inc = await invoke("confirm_info", { token });
-  if (!inc) { view.innerHTML = `<p class="muted">This download is no longer available.</p>`; return; }
+  if (!inc) { view.innerHTML = `<p class="muted">该下载已不可用。</p>`; return; }
   const { settings } = await invoke("get_state");
   const headers: Header[] = [];
   if (inc.cookies) headers.push(["Cookie", inc.cookies]);
@@ -74,10 +74,10 @@ async function confirmView(token: number) {
     <div class="kv">
       <span class="k">地址</span><span class="v"><span title="${esc(inc.url)}">${esc(inc.url)}</span></span>
       <span class="k">大小</span><span class="v" id="c-size"><span class="spinner"></span><span class="muted">Checking…</span></span>
-      <span class="k">Category</span><span class="v"><select id="c-cat">${Object.keys(CATS).map((c) => `<option>${c}</option>`).join("")}</select></span>
-      <span class="k">Save to</span><span class="v"><span class="path" id="c-dir" title=""></span><button class="btn sm" id="c-browse">Change</button></span>
-      <span class="k">镜像地址</span><span class="v"><input id="c-mirrors" spellcheck="false" title="Other addresses of the same file. The parts are shared between all of them, and a failing one is skipped." placeholder="Optional: other links to the same file"></span>
-      <span class="k">SHA-256</span><span class="v"><input id="c-sum" spellcheck="false" placeholder="Optional: paste it to check the file"></span>
+      <span class="k">分类</span><span class="v"><select id="c-cat">${Object.keys(CATS).map((c) => `<option>${c}</option>`).join("")}</select></span>
+      <span class="k">保存到</span><span class="v"><span class="path" id="c-dir" title=""></span><button class="btn sm" id="c-browse">Change</button></span>
+      <span class="k">镜像地址</span><span class="v"><input id="c-mirrors" spellcheck="false" title="同一文件的其他地址。各部分在所有地址间共享，某个地址失败会被跳过。" placeholder="可选：该文件的其他链接"></span>
+      <span class="k">SHA-256</span><span class="v"><input id="c-sum" spellcheck="false" placeholder="可选：粘贴以校验文件"></span>
     </div>
     <div class="d-foot">
       <button class="btn" id="c-later">稍后下载</button>
@@ -96,7 +96,7 @@ async function confirmView(token: number) {
     $("c-cat").value = info.category;
     $("c-tile").innerHTML = glyph(info.category, $("c-name").value);
     setDir(info.dir);
-    $("c-size").innerHTML = `<span>${info.size != null ? bytes(info.size) : "大小未知"}</span><span class="muted">${info.resumable ? `Resumable · up to ${settings.connections} connections` : "不支持续传 · 单连接"}</span>`;
+    $("c-size").innerHTML = `<span>${info.size != null ? bytes(info.size) : "大小未知"}</span><span class="muted">${info.resumable ? `可断点续传 · 最多 ${settings.connections} 个连接` : "不支持续传 · 单连接"}</span>`;
     $("c-start").disabled = false;
   } catch (e) {
     $("c-name").value = inc.filename || "download";
@@ -114,7 +114,7 @@ async function confirmView(token: number) {
     const sum = $("c-sum").value.trim().toLowerCase();
     if (sum && !/^[a-f0-9]{64}$/.test(sum)) { $("c-sum").classList.add("bad"); $("c-sum").title = "SHA-256 为 64 位字母与数字"; $("c-sum").focus(); return; }
     const mirrors = $("c-mirrors").value.split(/[\s,]+/).filter(Boolean);
-    if (mirrors.some((m) => !/^https?:\/\/\S+$/i.test(m))) { $("c-mirrors").classList.add("bad"); $("c-mirrors").title = "Mirrors are http(s) links, separated by spaces or commas"; $("c-mirrors").focus(); return; }
+    if (mirrors.some((m) => !/^https?:\/\/\S+$/i.test(m))) { $("c-mirrors").classList.add("bad"); $("c-mirrors").title = "镜像地址为 http(s) 链接，用空格或逗号分隔"; $("c-mirrors").focus(); return; }
     const id = await addDownload({ url: inc.url, filename, dir, headers, start, window: win?.label, checksum: sum || null, mirrors });
     if (id == null) return;
     invoke("forget_confirm", { token });
@@ -138,8 +138,8 @@ async function mediaView(token: number, inc: Incoming, settings: Settings, heade
     <div class="d-head"><span id="c-tile">${glyph("Video")}</span><div class="d-name"><input id="c-name" spellcheck="false" placeholder="正在获取视频信息…"><div class="d-sub"><span class="st">${esc(host(inc.url))}</span></div></div></div>
     <div class="kv">
       <span class="k">地址</span><span class="v"><span title="${esc(inc.url)}">${esc(inc.url)}</span></span>
-      <span class="k">Quality</span><span class="v" id="c-q"><span class="spinner"></span><span class="muted" id="c-status">正在获取视频信息…</span></span>
-      <span class="k">Save to</span><span class="v"><span class="path" id="c-dir" title=""></span><button class="btn sm" id="c-browse">Change</button></span>
+      <span class="k">画质</span><span class="v" id="c-q"><span class="spinner"></span><span class="muted" id="c-status">正在获取视频信息…</span></span>
+      <span class="k">保存到</span><span class="v"><span class="path" id="c-dir" title=""></span><button class="btn sm" id="c-browse">Change</button></span>
     </div>
     <div class="d-foot">
       <button class="btn" id="c-later" disabled>稍后下载</button>
@@ -159,7 +159,7 @@ async function mediaView(token: number, inc: Incoming, settings: Settings, heade
     const note = await invoke("probe_note").catch(() => null);
     const s = Math.round((Date.now() - started) / 1000);
     el.textContent = note ? `${note.replace(" · ", "… ")}${note.includes("%") ? "" : "…"}`
-      : s < 3 ? "正在获取视频信息…" : `Asking ${site} about this video… ${s} s`;
+      : s < 3 ? "正在获取视频信息…" : `正在向 ${site} 查询该视频… ${s} 秒`;
   }, 500);
   const quality = (): Quality => info!.qualities[Number($("c-qs").value) || 0];
   const applyQuality = () => {
@@ -220,11 +220,11 @@ async function torrentView(token: number, inc: Incoming, settings: Settings, hea
   let dir = settings.downloadDir, info: TorrentInfo | null = null;
   const magnet = inc.url.startsWith("magnet:");
   view.innerHTML = `
-    <div class="d-head">${glyph("Compressed")}<div class="d-name"><input id="c-name" spellcheck="false" placeholder="${magnet ? "Asking peers for the details…" : "Reading the torrent…"}" readonly><div class="d-sub"><span class="st">${magnet ? "Magnet link" : "Torrent"}</span></div></div></div>
+    <div class="d-head">${glyph("Compressed")}<div class="d-name"><input id="c-name" spellcheck="false" placeholder="${magnet ? "正在向其他节点获取详情…" : "正在读取种子…"}" readonly><div class="d-sub"><span class="st">${magnet ? "Magnet link" : "Torrent"}</span></div></div></div>
     <div class="t-files" id="t-files"><div class="t-wait"><span class="spinner"></span><span class="muted">${magnet ? "正在寻找共享该资源的节点，可能需要几秒。" : "正在读取文件列表…"}</span></div></div>
     <div class="kv">
-      <span class="k">Selected</span><span class="v" id="t-sel">—</span>
-      <span class="k">Save to</span><span class="v"><span class="path" id="c-dir" title=""></span><button class="btn sm" id="c-browse">Change</button></span>
+      <span class="k">已选择</span><span class="v" id="t-sel">—</span>
+      <span class="k">保存到</span><span class="v"><span class="path" id="c-dir" title=""></span><button class="btn sm" id="c-browse">Change</button></span>
     </div>
     <div class="d-foot">
       <button class="btn" id="c-later" disabled>稍后下载</button>
@@ -343,13 +343,13 @@ function render() {
   $("p-left").textContent = preparing ? "" : state === "done" ? bytes(it.size) : it.size ? `${bytes(it.downloaded)} of ${bytes(it.size)}` : bytes(it.downloaded);
   const conns = it.connections ? `${it.connections} connection${it.connections === 1 ? "" : "s"}` : "";
   $("p-right").textContent = state === "run" && !finishing && !preparing ? [speed(it.speed), `${dur(eta)} left`, conns].filter(Boolean).join("   ·   ")
-    : state === "done" ? `Finished ${whenFull(it.completedAt)}` : "";
+    : state === "done" ? `完成于 ${whenFull(it.completedAt)}` : "";
   const bar = $("p-bar");
   bar.className = `segbar ${state} ${!it.size && state === "run" ? "indet" : ""}`;
   segBar(bar, null, undefined, pct);
   const row = (k: string, v: string, cls = "") => `<span class="k">${k}</span><span class="v"><span class="${cls}" title="${esc(v)}">${esc(v)}</span></span>`;
   const kv = row("保存位置", dir, "path") +
-    (state === "done" ? "" : torrent ? row("Files", it.torrentFiles!.length ? `${it.torrentFiles!.length} selected` : "All") : media ? row("Quality", qualityLabel(it.format)) : row("Resume", it.resumable ? "Supported" : "Not supported by this server")) +
+    (state === "done" ? "" : torrent ? row("文件", it.torrentFiles!.length ? `${it.torrentFiles!.length} 项已选择` : "全部") : media ? row("画质", qualityLabel(it.format)) : row("续传", it.resumable ? "支持" : "该服务器不支持")) +
     row("地址", it.url);
   if ($("p-kv").innerHTML !== kv) $("p-kv").innerHTML = kv;
 
@@ -364,7 +364,7 @@ function render() {
 
 function qualityLabel(format: string | null) {
   const h = /height=(\d+)/.exec(format || "");
-  return h ? `${h[1]}p` : /^ba/.test(format || "") ? "Audio only" : /^hls/.test(format || "") ? "Chosen in the browser" : "Best available";
+  return h ? `${h[1]}p` : /^ba/.test(format || "") ? "Audio only" : /^hls/.test(format || "") ? "由浏览器选定" : "Best available";
 }
 
 view.addEventListener("click", async (e) => {

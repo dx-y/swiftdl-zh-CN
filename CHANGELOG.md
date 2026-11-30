@@ -7,11 +7,13 @@ uses [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ## [0.6.0-zh.1] - 2026-11-30
-本版为简体中文汉化版，基于上游 v0.6.0（MIT，非官方 fork）。
 
-- 由 upstream-watch 自动重放 tools/apply-zh.py 的既有文案映射
-- 上游本版新增界面可能仍有英文残留，请按 docs/SYNC-zh-CN.md 第二节补译
+本版为简体中文汉化版，基于上游 v0.6.0（MIT，非官方 fork，未改动任何下载逻辑）。
 
+- 同步：合并上游 v0.6.0（37 个文件，+4441/−134），包括 MCP AI 助手接口、手机扫码连接（本地远程页）、视频字幕 / SponsorBlock / 标题与封面写入、过期链接续传、自定义分类文件夹与文件类型、搜索与命令面板等
+- 汉化：分类编辑面板（分类、文件夹、文件类型、恢复默认及提示）、视频下载窗口（每次询问 / 最高 1080p / 最佳可用画质 / 字幕语言 / 赞助片段处理 / 标题与封面）、AI 助手与手机连接弹窗、搜索结果与命令项、下载窗口表头（分类 / 画质 / 保存到 / 已选择）等新增文案
+- 汉化：新增 Rust 端提示 —— 链接协议校验、链接过期后「再次点击即可续传」提示、字幕与封面处理进度、续传通知
+- 保持：分类目录名 `Video / Music / Programs / Compressed / Documents / Images / Other` 不译；MCP 工具名与参数描述保持英文以兼容 AI 客户端；`tauri.conf.json` 的 identifier 仍为 `com.swiftdl.app.cn`，带 `custom-protocol` 特性
 
 ## [0.6.0] - 2026-11-29
 

@@ -34,7 +34,7 @@ const apiConfig = async () => {
 
 async function apiCall(method, params = []) {
   const cfg = await apiConfig();
-  if (!cfg) throw new Error("no port and secret set");
+  if (!cfg) throw new Error("未设置端口与密钥");
   let res;
   try {
     res = await fetch(`http://127.0.0.1:${cfg.port}/jsonrpc`, {
@@ -43,10 +43,10 @@ async function apiCall(method, params = []) {
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: [`token:${cfg.secret}`, ...params] }),
     });
   } catch {
-    return { ok: false, error: "SwiftDL isn't running, or its remote control is off (Settings > Remote control)" };
+    return { ok: false, error: "SwiftDL 未运行，或未开启远程控制（设置 > 远程控制）" };
   }
   const body = await res.json().catch(() => null);
-  if (body?.error) return { ok: false, error: body.error.message === "Unauthorized" ? "The secret doesn't match the one in SwiftDL" : body.error.message };
+  if (body?.error) return { ok: false, error: body.error.message === "Unauthorized" ? "密钥与 SwiftDL 中的不一致" : body.error.message };
   return { ok: true, version: body?.result?.version };
 }
 
@@ -88,7 +88,7 @@ async function sendToApp({ url, referrer, filename, qualities, pick }) {
     await new Promise((r) => setTimeout(r, 800));
     reply = await chrome.runtime.sendNativeMessage(HOST, message);
   }
-  if (!reply?.ok) throw new Error(reply?.error || "SwiftDL did not accept the download");
+  if (!reply?.ok) throw new Error(reply?.error || "SwiftDL 未接受该下载");
 }
 
 const ping = () =>
@@ -328,8 +328,8 @@ chrome.tabs.onRemoved.addListener((tabId) => chrome.storage.session.remove(key(t
 
 function createMenus() {
   chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({ id: "swiftdl-link", title: "Download with SwiftDL", contexts: ["link"] });
-    chrome.contextMenus.create({ id: "swiftdl-media", title: "Download with SwiftDL", contexts: ["video", "audio", "image"] });
+    chrome.contextMenus.create({ id: "swiftdl-link", title: "用 SwiftDL 下载", contexts: ["link"] });
+    chrome.contextMenus.create({ id: "swiftdl-media", title: "用 SwiftDL 下载", contexts: ["video", "audio", "image"] });
   });
 }
 chrome.runtime.onInstalled.addListener(() => { createMenus(); ping(); });

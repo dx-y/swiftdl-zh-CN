@@ -797,9 +797,9 @@ impl Extras {
 
     fn describe(&self) -> &'static str {
         match (self.subtitles.trim().is_empty(), self.sponsorblock.as_str()) {
-            (false, _) => "Adding subtitles",
-            (true, "remove") => "Removing sponsor segments",
-            _ => "Adding title and cover",
+            (false, _) => "正在添加字幕",
+            (true, "remove") => "正在移除赞助片段",
+            _ => "正在写入标题与封面",
         }
     }
 }

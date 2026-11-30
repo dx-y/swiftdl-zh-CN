@@ -216,7 +216,7 @@ function renderList() {
     let h = headEls.get(g.s);
     if (!h) { h = document.createElement("div"); h.className = "ghead"; headEls.set(g.s, h); }
     const right = g.s === "downloading" ? speed(g.items.reduce((s, i) => s + (i.speed || 0), 0)) : g.s === "completed" ? bytes(g.items.reduce((s, i) => s + (i.size || 0), 0)) : "";
-    const html = `${statusIcon({ status: g.s, size: 4, downloaded: 3 })}<span>${g.title}</span><span class="gc">${g.items.length}</span><span class="gr">${right}</span>${g.s === "completed" ? `<button type="button" class="gclear" data-clear title="Remove finished downloads from the list (the files stay)">清空</button>` : ""}`;
+    const html = `${statusIcon({ status: g.s, size: 4, downloaded: 3 })}<span>${g.title}</span><span class="gc">${g.items.length}</span><span class="gr">${right}</span>${g.s === "completed" ? `<button type="button" class="gclear" data-clear title="从列表中移除已完成的下载（文件保留）">清空</button>` : ""}`;
     if (h.innerHTML !== html) h.innerHTML = html;
     nodes.push(h);
     for (const it of g.items) {
@@ -234,7 +234,7 @@ function renderList() {
   if (!list.length) {
     const q = state.search.trim();
     $("empty-title").textContent = q ? "无匹配结果" : state.items.length ? "这里还没有内容" : "暂无下载";
-    $("empty-text").textContent = q ? `No downloads match “${q}”.` : state.items.length ? "该视图中的下载会显示在这里。" : "粘贴链接、拖到本窗口，或在浏览器中发起下载。";
+    $("empty-text").textContent = q ? `没有与“${q}”匹配的下载。` : state.items.length ? "该视图中的下载会显示在这里。" : "粘贴链接、拖到本窗口，或在浏览器中发起下载。";
     $("empty-actions").hidden = !!q || state.items.length > 0;
   }
   return list;
@@ -269,7 +269,7 @@ function renderInspector() {
   segBar(bar, null, undefined, pct(it));
   const row = (k: string, v: string) => `<dt>${k}</dt><dd><span>${v}</span></dd>`;
   const stats = it.status === "completed"
-    ? row("大小", bytes(it.size)) + row("已完成", when(it.completedAt) || "—") + (it.verified ? row("Checksum", "SHA-256 matches") : "")
+    ? row("大小", bytes(it.size)) + row("已完成", when(it.completedAt) || "—") + (it.verified ? row("校验和", "SHA-256 一致") : "")
     : row("已下载", it.size ? `${bytes(it.downloaded)} of ${bytes(it.size)}` : bytes(it.downloaded)) +
       (dl && !finishing ? row("速度", speed(it.speed)) + row("剩余时间", dur(eta(it))) : "") +
       (dl && it.connections ? row("连接数", String(it.connections)) : "");
@@ -277,7 +277,7 @@ function renderInspector() {
 
   const hist = state.speedHist.get(it.id) || [];
   $("ins-graph-sec").hidden = !hist.some((v: number) => v > 0);
-  if (!$("ins-graph-sec").hidden) { areaChart($("ins-graph"), hist, { fill: false }); $("ins-peak").textContent = `Peak ${speed(Math.max(...hist))}`; }
+  if (!$("ins-graph-sec").hidden) { areaChart($("ins-graph"), hist, { fill: false }); $("ins-peak").textContent = `峰值 ${speed(Math.max(...hist))}`; }
 
   const dir = it.path.replace(/[\\/][^\\/]*$/, "");
   const props = `
@@ -306,7 +306,7 @@ async function loadIntegration() {
   if (now?.lastSeen && now.lastSeen > before && (!before || $("dlg-ext").open)) {
     const who = now.browsers.filter((x) => x.lastSeen).sort((x, y) => (y.lastSeen || 0) - (x.lastSeen || 0))[0];
     if ($("dlg-ext").open) $("dlg-ext").close();
-    if (loadedOnce) toast(`Connected in ${who?.name || "你的浏览器"}`, "ok");
+    if (loadedOnce) toast(`已连接：${who?.name || "你的浏览器"}`, "ok");
   }
   loadedOnce = true;
   renderOnboard();
@@ -323,7 +323,7 @@ function renderOnboard() {
   // to a missing page, so offer the guided manual install instead.
   const actions = i.storeAvailable
     ? installedBrowsers().slice(0, 3).map((b) => `<button class="link-btn" data-store="${b.id}">Add to ${b.name}</button>`).join("")
-    : `<button class="link-btn" data-guide>Add the extension</button>`;
+    : `<button class="link-btn" data-guide>添加扩展</button>`;
   const html = `<span class="ob-icon">${icon("globe")}</span>
     <span class="ob-text"><b>Connect your browser</b>Catch downloads automatically and get a download button on videos</span>
     <span class="ob-actions">${actions}<button class="sq-btn" data-dismiss title="忽略">${icon("x")}</button></span>`;
@@ -347,7 +347,7 @@ async function openExtensionGuide(browserId?: string) {
   const b = installedBrowsers().find((x) => x.id === browserId);
   $("ext-step1").innerHTML = ff
     ? "Firefox: open <code>about:debugging</code>, choose This Firefox, then Load Temporary Add-on and pick <code>manifest.json</code> in the folder below"
-    : `Type <code>${EXT_PAGE[browserId || ""] || "chrome://extensions"}</code> in the address bar${b ? `, or open it in ${b.name}:` : ""}`;
+    : `在地址栏输入 <code>${EXT_PAGE[browserId || ""] || "chrome://extensions"}</code>${b ? `，或在 ${b.name} 中打开：` : ""}`;
   const choices = b ? [b] : installedBrowsers().filter((x) => x.id !== "firefox");
   $("ext-browsers").innerHTML = choices.map((x) => `<button type="button" class="btn sm" data-open-ext="${x.id}"><img class="blogo sm" src="browsers/${x.id}.svg" alt="">Open in ${x.name}</button>`).join("");
   $("ext-wait").textContent = "正在等待扩展连接…";
@@ -361,13 +361,13 @@ async function openExtensionGuide(browserId?: string) {
   }, 1500);
 }
 async function openExtPage(id: string) {
-  copy($("ext-path").textContent || "", "Folder path copied, paste it into the picker");
+  copy($("ext-path").textContent || "", "路径已复制，请粘贴到文件夹选择框");
   try { await invoke("open_extensions_page", { browser: id }); }
   catch (e) { toast(esc(String(e)), "err"); }
 }
 $("ext-browsers").addEventListener("click", (e) => { const b = target(e).closest<HTMLElement>("[data-open-ext]"); if (b) openExtPage(b.dataset.openExt!); });
 $("ext-copy").innerHTML = icon("copy");
-$("ext-copy").onclick = () => copy($("ext-path").textContent || "", "Folder path copied");
+$("ext-copy").onclick = () => copy($("ext-path").textContent || "", "路径已复制");
 $("ext-open").onclick = () => call("open_extension_folder");
 $("ext-ff-store").onclick = (e) => { e.preventDefault(); openStore("firefox"); };
 $("onboard").addEventListener("click", async (e) => {
@@ -391,11 +391,11 @@ function renderBrowserPanel() {
   const connected = i.browsers.filter((b) => b.lastSeen).sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
   const logo = (b: BrowserStatus, cls = "") => `<img class="blogo ${cls}" src="browsers/${b.id}.svg" alt="" width="28" height="28">`;
   $("ext-status").innerHTML = connected.length
-    ? `${logo(connected[0])}<div class="sr-text"><b>Connected in ${connected.map((b) => b.name).join(", ").replace(/, ([^,]*)$/, " and $1")}</b><span>Last active ${when(connected[0].lastSeen).toLowerCase()}</span></div>`
-    : `<div class="sr-text"><b>Not connected yet</b><span>${hint}</span></div>`;
+    ? `${logo(connected[0])}<div class="sr-text"><b>已连接：${connected.map((b) => b.name).join(", ").replace(/, ([^,]*)$/, " and $1")}</b><span>最近活跃 ${when(connected[0].lastSeen).toLowerCase()}</span></div>`
+    : `<div class="sr-text"><b>尚未连接</b><span>${hint}</span></div>`;
   const rank = (b: BrowserStatus) => (b.lastSeen ? 2 : b.installed ? 1 : 0);
   $("browser-list").innerHTML = [...i.browsers].sort((a, b) => rank(b) - rank(a)).map((b) => {
-    const sub = b.lastSeen ? `Connected · last active ${when(b.lastSeen).toLowerCase()}`
+    const sub = b.lastSeen ? `已连接 · 最近活跃 ${when(b.lastSeen).toLowerCase()}`
       : !b.installed ? "未安装"
       : store && b.autoOffer ? "已安装 · 下次启动时会提示启用扩展" : "已安装";
     return `<div class="set-row">
@@ -470,9 +470,9 @@ function askDeleteMany(items: Item[]) {
   if (items.length < 2) return askDelete(items[0]);
   const dlg = $("dlg-delete");
   const live = items.filter((i) => i.status !== "completed").length;
-  $("del-title").textContent = `Remove ${items.length} downloads?`;
-  $("del-text").textContent = live ? `${live} still running or waiting will stop and their partial data will be deleted. The rest will be removed from SwiftDL.` : `${items.length} downloads will be removed from SwiftDL.`;
-  $("del-ok").textContent = `Remove ${items.length}`;
+  $("del-title").textContent = `删除 ${items.length} 个下载任务？`;
+  $("del-text").textContent = live ? `正在运行或等待的 ${live} 会停止并删除未完成的数据，其余任务将从 SwiftDL 中移除。` : `${items.length} 个下载任务将从 SwiftDL 中移除。`;
+  $("del-ok").textContent = `删除 ${items.length} 个`;
   $("del-files").checked = false;
   $("del-files-row").hidden = live === items.length;
   dlg.returnValue = "";
@@ -480,7 +480,7 @@ function askDeleteMany(items: Item[]) {
     if (dlg.returnValue !== "ok") return;
     call("remove", { ids: items.map((i) => i.id), deleteFiles: $("del-files").checked });
     state.picked.clear();
-    toast(`Removed ${items.length} downloads`, "ok");
+    toast(`已删除 ${items.length} 个下载任务`, "ok");
   };
   dlg.showModal();
 }
@@ -488,10 +488,10 @@ function manyMenu(items: Item[], x: number, y: number) {
   const ids = items.map((i) => i.id);
   showMenu(x, y, [
     { title: `${items.length} downloads selected` },
-    { icon: "pause", label: `Pause ${items.length}`, run: () => pause(ids) },
-    { icon: "play", label: `Resume ${items.length}`, run: () => resume(ids) },
+    { icon: "pause", label: `暂停 ${items.length} 个`, run: () => pause(ids) },
+    { icon: "play", label: `继续 ${items.length} 个`, run: () => resume(ids) },
     "-",
-    { icon: "trash", label: `Remove ${items.length}…`, danger: true, run: () => askDeleteMany(items) },
+    { icon: "trash", label: `删除 ${items.length} 个…`, danger: true, run: () => askDeleteMany(items) },
   ]);
 }
 function act(name: string, it: Item | null | undefined, anchor?: HTMLElement) {
@@ -572,7 +572,7 @@ $("rows").addEventListener("click", async (e) => {
   const ids = state.items.filter((i) => i.status === "completed").map((i) => i.id);
   if (!ids.length) return;
   await call("remove", { ids, deleteFiles: false });
-  toast(`Cleared ${ids.length} from the list`, "ok");
+  toast(`已从列表清除 ${ids.length} 项`, "ok");
 });
 $("rows").addEventListener("mousedown", (e) => {
   const r = target(e).closest<HTMLElement>(".row"), it = r ? byId(Number(r.dataset.id)) : undefined;
@@ -619,7 +619,7 @@ if (!appWindow) $("win-ctrls").hidden = true;
 
 async function setLimit(k: number) {
   await saveSettings({ ...settings(), speedLimitKib: k });
-  toast(k ? `Speed limited to ${bytes(k * 1024)}/s` : "已取消限速", "ok");
+  toast(k ? `已限速 ${bytes(k * 1024)}/s` : "已取消限速", "ok");
 }
 const limitEntries = (): MenuLine[] => [
   { title: "速度限制" },
@@ -679,12 +679,12 @@ function paletteItems(q: string): PalLine[] {
     { icon: "plus", label: "新建下载", keys: ["Ctrl", "N"], run: () => openComposer() },
     { icon: "pause", label: "暂停全部下载", run: () => pause(state.items.filter(isActive).map((i) => i.id)) },
     { icon: "play", label: "继续全部下载", run: () => resume(state.items.filter((i) => i.status === "paused" || i.status === "error").map((i) => i.id)) },
-    ...LIMITS.map((k): PalItem => ({ icon: "gauge", label: k ? `Limit speed to ${bytes(k * 1024)}/s` : "取消限速", run: () => setLimit(k) })),
+    ...LIMITS.map((k): PalItem => ({ icon: "gauge", label: k ? `限速到 ${bytes(k * 1024)}/s` : "取消限速", run: () => setLimit(k) })),
     { icon: "settings", label: "打开设置", keys: ["Ctrl", ","], run: () => openSettings() },
     { icon: "globe", label: "设置浏览器扩展", run: () => openExtensionGuide() },
   ].filter((a) => match(a.label));
   const views: PalItem[] = [
-    ...Object.entries(VIEWS).map(([k, v]): PalItem => ({ icon: v.icon, label: `Go to ${v.name}`, run: () => { state.view = k; render(); } })),
+    ...Object.entries(VIEWS).map(([k, v]): PalItem => ({ icon: v.icon, label: `前往 ${v.name}`, run: () => { state.view = k; render(); } })),
     ...Object.keys(CATS).map((c): PalItem => ({ type: c, label: `Go to ${c}`, run: () => { state.view = c; render(); } })),
   ].filter((a) => match(a.label));
   const dls = state.items.filter((i) => q && (i.filename.toLowerCase().includes(q) || i.url.toLowerCase().includes(q))).slice(0, 8)
@@ -772,7 +772,7 @@ const readClip = (): Promise<string | undefined> => (navigator.clipboard?.readTe
 function setState(kind: "idle" | "loading" | "error" | "done", msg = "") {
   const el = $("add-state");
   el.className = `comp-state ${kind === "error" ? "err" : ""}`;
-  el.innerHTML = kind === "loading" ? `<span class="spinner"></span>Fetching file details…` : kind === "error" ? `${icon("alert")}${esc(msg)}` : kind === "idle" ? `SwiftDL checks the file's name and size before downloading.` : "";
+  el.innerHTML = kind === "loading" ? `<span class="spinner"></span>正在获取文件详情…` : kind === "error" ? `${icon("alert")}${esc(msg)}` : kind === "idle" ? `SwiftDL 会在下载前检查文件名与大小。` : "";
   el.hidden = kind === "done";
   $("add-start").disabled = $("add-later").disabled = kind !== "done";
 }
@@ -788,7 +788,7 @@ function renderChips() {
 }
 async function probe() {
   const url = $("add-url").value.trim();
-  if (!/^(https?:\/\/|ftp:\/\/|magnet:\?)\S+/i.test(url)) { add.info = null; $("add-file").hidden = true; renderChips(); if (url) setState("error", "Paste a web link (http://, https:// or ftp://) or a magnet link"); else setState("idle"); return; }
+  if (!/^(https?:\/\/|ftp:\/\/|magnet:\?)\S+/i.test(url)) { add.info = null; $("add-file").hidden = true; renderChips(); if (url) setState("error", "粘贴网页链接（http://、https:// 或 ftp://）或磁力链接"); else setState("idle"); return; }
   // A playlist page: choose which videos, and video or audio.
   if (await invoke("is_playlist_url", { url }).catch(() => false)) {
     $("dlg-add").close();
@@ -801,7 +801,7 @@ async function probe() {
       const [name, n] = await invoke("add_metalink", { url });
       $("dlg-add").close();
       if (state.view !== "all" && state.view !== "active") state.view = "all";
-      toast(`Downloading ${esc(name)} from ${n} address${n === 1 ? "" : "es"}`, "dl");
+      toast(`正在从 ${n} 个地址下载 ${esc(name)}`, "dl");
     } catch (e) { setState("error", `Couldn't read that Metalink: ${e}`); }
     return;
   }
@@ -1100,17 +1100,17 @@ let setCats: Category[] = [];
 const parseExts = (v: string) => [...new Set(v.split(/[\s,;]+/).map((e) => e.trim().replace(/^\*?\./, "").toLowerCase()).filter(Boolean))];
 function catsSummary() {
   const changed = JSON.stringify(setCats) !== JSON.stringify(defaultCategories());
-  $("set-cats-sum").textContent = changed ? "Your own folders and file types" : "Folders and file types for each category";
+  $("set-cats-sum").textContent = changed ? "使用自定义文件夹与文件类型" : "为每个分类设置文件夹与文件类型";
 }
 function renderCats() {
   $("set-cats").innerHTML = setCats.map((c, i) => `<div class="cat-row">
     <span class="cat-name"><i style="background:${(CATS[c.name] || CATS.Other).color}"></i>${esc(c.name)}</span>
-    <span class="cat-folder"><input class="txt" data-i="${i}" data-f="folder" value="${esc(c.folder)}" placeholder="下载目录" spellcheck="false" autocomplete="off" title="${esc(c.folder)}"><button type="button" class="sq-btn" data-pick="${i}" title="Choose a folder">${icon("folder")}</button></span>
-    <input class="txt" data-i="${i}" data-f="ext" value="${esc(c.extensions.join(", "))}" placeholder="None" spellcheck="false" autocomplete="off">
+    <span class="cat-folder"><input class="txt" data-i="${i}" data-f="folder" value="${esc(c.folder)}" placeholder="下载目录" spellcheck="false" autocomplete="off" title="${esc(c.folder)}"><button type="button" class="sq-btn" data-pick="${i}" title="选择文件夹">${icon("folder")}</button></span>
+    <input class="txt" data-i="${i}" data-f="ext" value="${esc(c.extensions.join(", "))}" placeholder="无" spellcheck="false" autocomplete="off">
   </div>`).join("");
   catsSummary();
 }
-$("set-cats-edit").onclick = () => { const p = $("set-cats-panel"); p.hidden = !p.hidden; $("set-cats-edit").textContent = p.hidden ? "Edit…" : "完成"; };
+$("set-cats-edit").onclick = () => { const p = $("set-cats-panel"); p.hidden = !p.hidden; $("set-cats-edit").textContent = p.hidden ? "编辑…" : "完成"; };
 $("set-cats-reset").onclick = () => { setCats = defaultCategories(); renderCats(); };
 $("set-cats").addEventListener("input", (e) => {
   const t = target(e) as HTMLInputElement;
@@ -1149,18 +1149,18 @@ async function showPhone() {
   const render = (p: PhoneLink) => {
     if (p.state === "ready" && p.qr) {
       body.innerHTML = `<div class="phone-qr">${p.qr}</div>
-        <ol><li>Join the same Wi-Fi as this PC.</li><li>Point your phone's camera at the code and open the link.</li><li>Add it to your home screen to come back in one tap.</li></ol>
+        <ol><li>手机与这台电脑连接同一个 Wi-Fi。</li><li>用手机相机扫描二维码并打开链接。</li><li>添加到主屏幕，下次一键打开。</li></ol>
         <div class="phone-url">${esc(p.url || "")}</div>
-        <p class="phone-warn">Anyone who scans this code on your Wi-Fi can control SwiftDL. To stop that, change the secret in Local API below.</p>`;
+        <p class="phone-warn">任何接入本 Wi-Fi 并扫描此二维码的人都能控制 SwiftDL。如需关闭，请在下方“本地 API”中修改密钥。</p>`;
     } else if (p.state === "restart") {
-      body.innerHTML = `<p>SwiftDL needs to restart once to open the connection for your phone. Downloads continue after the restart.</p><button type="button" class="btn primary" id="phone-restart">Restart SwiftDL</button>`;
+      body.innerHTML = `<p>需要重启一次 SwiftDL 才能开启手机连接。重启后未完成的下载会继续。</p><button type="button" class="btn primary" id="phone-restart">重启 SwiftDL</button>`;
       $("phone-restart").onclick = () => invoke("restart_app");
     } else if (p.state === "offline") {
-      body.innerHTML = `<p>This PC doesn't seem to be on a network right now. Connect it to Wi-Fi or a cable, then try again.</p>`;
+      body.innerHTML = `<p>这台电脑当前似乎没有联网。请连接 Wi-Fi 或网线后重试。</p>`;
     } else {
       body.innerHTML = `<p>Your phone opens a page from SwiftDL over your Wi-Fi: paste a link there and it downloads on this PC, and you can follow and pause downloads.</p>
         <p class="phone-warn">This turns on the Local API for your network, with a long random secret. Only do this on a network you trust: the connection isn't encrypted.</p>
-        <button type="button" class="btn primary" id="phone-on">Turn on and show the code</button>`;
+        <button type="button" class="btn primary" id="phone-on">开启并显示二维码</button>`;
       $("phone-on").onclick = async () => {
         const p2 = await invoke("connect_phone");
         const s = (state.settings = (await invoke("get_state")).settings);
@@ -1190,12 +1190,12 @@ async function showAi(enable = false) {
     $("set-api-secret").value = s.apiSecret;
   }
   if (a.state === "off") {
-    body.innerHTML = `<p>An assistant like Claude can then download links for you ("download this video in 1080p") and tell you how your downloads are going. Downloads run in SwiftDL as usual.</p>
-      <p class="phone-warn">This turns on the Local API on this PC only, with a random secret.</p>
-      <button type="button" class="btn primary" id="ai-on">Turn on</button>`;
+    body.innerHTML = `<p>之后 Claude 等助手就能替你添加下载（例如“把这个视频按 1080p 下载”），并汇报下载进度。下载仍在 SwiftDL 中照常进行。</p>
+      <p class="phone-warn">仅在当前电脑上开启本地 API，并生成随机密钥。</p>
+      <button type="button" class="btn primary" id="ai-on">开启</button>`;
     $("ai-on").onclick = () => showAi(true);
   } else if (a.state === "restart") {
-    body.innerHTML = `<p>SwiftDL needs to restart once to open the connection. Downloads continue after the restart.</p><button type="button" class="btn primary" id="ai-restart">Restart SwiftDL</button>`;
+    body.innerHTML = `<p>需要重启一次 SwiftDL 才能开启该连接。重启后未完成的下载会继续。</p><button type="button" class="btn primary" id="ai-restart">重启 SwiftDL</button>`;
     $("ai-restart").onclick = () => invoke("restart_app");
   } else {
     const exe = a.exe;
@@ -1203,9 +1203,9 @@ async function showAi(enable = false) {
     const json = JSON.stringify({ mcpServers: { swiftdl: { command: exe, args: ["--mcp"] } } }, null, 2);
     body.innerHTML = `<h4>Claude Code</h4><div class="code"><pre>${esc(cli)}</pre><button type="button" class="btn sm" data-copy="cli">Copy</button></div>
       <h4>Claude Desktop and other apps</h4><div class="code"><pre>${esc(json)}</pre><button type="button" class="btn sm" data-copy="json">Copy</button></div>
-      <p class="try">In Claude Desktop, add this in Settings → Developer → Edit Config, then restart it. Then try: "Download the latest Ubuntu ISO with SwiftDL."</p>`;
+      <p class="try">In Claude Desktop, add this in Settings → Developer → Edit Config, then restart it. Then try: "用 SwiftDL 下载最新版 Ubuntu ISO。"</p>`;
     body.querySelectorAll<HTMLElement>("[data-copy]").forEach((b) => (b.onclick = async () => {
-      try { await navigator.clipboard.writeText(b.dataset.copy === "cli" ? cli : json); b.textContent = "Copied"; } catch { toast("Couldn't copy: select the text instead"); }
+      try { await navigator.clipboard.writeText(b.dataset.copy === "cli" ? cli : json); b.textContent = "Copied"; } catch { toast("无法复制：请手动选中文本"); }
     }));
   }
   if (!dlg.open) dlg.showModal();

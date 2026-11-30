@@ -493,7 +493,7 @@ impl DownloadManager {
     pub fn add_unattended(self: &Arc<Self>, url: &str, quality: Option<&str>) -> Result<(), String> {
         let url = url.trim();
         if !(url.starts_with("http://") || url.starts_with("https://") || url.starts_with("ftp://") || url.starts_with("magnet:")) {
-            return Err("Only http, https, ftp and magnet links".into());
+            return Err("仅支持 http、https、ftp 与磁力链接".into());
         }
         let inc = Incoming { url: url.to_string(), filename: None, referrer: None, cookies: None, user_agent: None, qualities: None, pick: None };
         let quality = match quality.unwrap_or("high") {
@@ -938,12 +938,12 @@ impl DownloadManager {
             }
         }
         if let Err(e) = self.set_url(id, &inc.url) {
-            crate::log::line(&format!("could not continue {name} with its new link: {e}"));
+            crate::log::line(&format!("无法用新链接继续 {name}：{e}"));
             return false;
         }
-        crate::log::line(&format!("continued {name} with a new link"));
+        crate::log::line(&format!("已用新链接继续 {name}"));
         use tauri_plugin_notification::NotificationExt;
-        let _ = self.app.notification().builder().title("Continuing with the new link").body(format!("{name} picks up where it stopped.")).show();
+        let _ = self.app.notification().builder().title("正在使用新链接继续下载").body(format!("{name} 会从上次中断处继续。")).show();
         true
     }
 
@@ -1186,7 +1186,7 @@ pub fn to_header_map(headers: &[(String, String)]) -> HeaderMap {
 fn explain_error(msg: &str, resumable_progress: bool) -> String {
     let refused = ["401", "403", "410"].iter().any(|code| msg.contains(&format!("returned {code}")) || msg.contains(&format!("got {code}")));
     if refused && resumable_progress {
-        format!("The link expired. Click the download on the website again and SwiftDL continues from here. ({msg})")
+        format!("链接已过期。请在网站上再次点击该下载，SwiftDL 会从这里继续。（{msg}）")
     } else {
         msg.to_string()
     }
@@ -1328,7 +1328,7 @@ mod link_refresh_tests {
     #[test]
     fn explains_an_expired_link() {
         let e = super::explain_error("server returned 403 Forbidden", true);
-        assert!(e.starts_with("The link expired."), "{e}");
+        assert!(e.starts_with("链接已过期。"), "{e}");
         assert_eq!(super::explain_error("server returned 403 Forbidden", false), "server returned 403 Forbidden", "nothing saved yet: nothing to continue");
         assert_eq!(super::explain_error("server returned 404 Not Found", true), "server returned 404 Not Found");
     }
