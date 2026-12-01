@@ -261,6 +261,8 @@ impl DownloadManager {
     pub fn add(self: &Arc<Self>, req: AddRequest) -> u64 {
         let filename = req.filename.trim().to_string();
         let path = swiftdl_engine::resolve_dest(&req.dir, &filename);
+        // Before taking the lock: `category` takes it too (#32).
+        let category = self.category(&filename);
         let id = {
             let mut g = self.inner.lock().unwrap();
             let id = g.next_id;
@@ -269,7 +271,7 @@ impl DownloadManager {
                 id,
                 url: req.url,
                 filename: path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or(filename.clone()),
-                category: self.category(&filename),
+                category,
                 path,
                 size: req.size,
                 downloaded: 0,

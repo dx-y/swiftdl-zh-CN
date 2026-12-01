@@ -6,6 +6,19 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.1-zh.1] - 2026-12-01
+
+本版为简体中文汉化版，基于上游 v0.6.1（MIT，非官方 fork，未改动任何下载逻辑）。
+
+- 修复：同步上游 v0.6.1 对 #32 的修复 —— 0.6.0 中点击「开始下载」会让全平台卡死。原因是新建下载先获取状态锁、再在持锁状态下计算分类，而计算分类又要取同一把锁，程序等待自己造成死锁；现改为进入锁之前先算好分类，锁内只做入队
+- 版本：`Cargo.toml`、`Cargo.lock`、`tauri.conf.json` 与扩展 `manifest.json` 统一升至 0.6.1；应用标识仍为 `com.swiftdl.app.cn`，中文应用名称 / 描述与中文扩展名称 / 描述保持不变
+- 汉化：上游 0.6.1 未改动任何界面文案，沿用 v0.6.0-zh.1 的全量汉化，`tools/apply-zh.py` 映射无新增条目
+
+## [0.6.1] - 2026-11-30
+
+### Fixed
+- The app froze on every "Start download" in 0.6.0, on all systems (#32).
+
 ## [0.6.0-zh.1] - 2026-11-30
 
 本版为简体中文汉化版，基于上游 v0.6.0（MIT，非官方 fork，未改动任何下载逻辑）。

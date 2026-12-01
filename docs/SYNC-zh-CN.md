@@ -2,8 +2,10 @@
 
 本仓库是 [harshsinghsv/swiftdl](https://github.com/harshsinghsv/swiftdl) 的简体中文汉化 fork。
 
-> 当前基线：上游 **v0.5.1**（`app/src-tauri/tauri.conf.json` 的 `version`），中文 tag `v0.5.1-zh.1`。
-> 上一次基线是 v0.4.1（`v0.4.1-zh.1`），0.4.1→0.4.3 的合并冲突集中在 UI 文案、`tauri.conf.json`、Rust 提示串与扩展 `content.js`，共 8 个文件 11 处冲突。
+> 当前基线：上游 **v0.6.1**（`app/src-tauri/tauri.conf.json` 的 `version`），中文 tag `v0.6.1-zh.1`。
+> 上一次基线是 v0.6.0（`v0.6.0-zh.1`），0.6.0→0.6.1 上游只改 6 个文件（#32 卡死修复 + 版本号 + CHANGELOG），
+> 界面文案零改动，重放 `tools/apply-zh.py` 无新增条目。更早的 0.4.1→0.4.3 合并冲突集中在 UI 文案、
+> `tauri.conf.json`、Rust 提示串与扩展 `content.js`，共 8 个文件 11 处冲突。
 
 分支模型：
 
