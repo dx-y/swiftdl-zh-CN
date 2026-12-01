@@ -46,6 +46,3 @@ getrandom = "0.3"
 
 [target."cfg(windows)".dependencies]
 winreg = "0.56.0"
-
-[features]
-custom-protocol = ["tauri/custom-protocol"]

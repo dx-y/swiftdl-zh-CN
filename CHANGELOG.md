@@ -6,27 +6,27 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.6.1-zh.1] - 2026-12-01
+## [0.6.2-zh.1] - 2026-12-01
+本版为简体中文汉化版，基于上游 v0.6.2（MIT，非官方 fork）。
 
-本版为简体中文汉化版，基于上游 v0.6.1（MIT，非官方 fork，未改动任何下载逻辑）。
+- 由 upstream-watch 自动重放 tools/apply-zh.py 的既有文案映射
+- 上游本版新增界面可能仍有英文残留，请按 docs/SYNC-zh-CN.md 第二节补译
 
-- 修复：同步上游 v0.6.1 对 #32 的修复 —— 0.6.0 中点击「开始下载」会让全平台卡死。原因是新建下载先获取状态锁、再在持锁状态下计算分类，而计算分类又要取同一把锁，程序等待自己造成死锁；现改为进入锁之前先算好分类，锁内只做入队
-- 版本：`Cargo.toml`、`Cargo.lock`、`tauri.conf.json` 与扩展 `manifest.json` 统一升至 0.6.1；应用标识仍为 `com.swiftdl.app.cn`，中文应用名称 / 描述与中文扩展名称 / 描述保持不变
-- 汉化：上游 0.6.1 未改动任何界面文案，沿用 v0.6.0-zh.1 的全量汉化，`tools/apply-zh.py` 映射无新增条目
+
+## [0.6.2] - 2026-12-01
+
+### Fixed
+- With "Ask where to save each file" on, Chrome, Edge, Brave and other
+  Chromium browsers showed their Save As box next to SwiftDL's window. The
+  extension now takes the download before the browser shows that box.
+- Firefox, set to ask where to save files, showed its save box too. The
+  add-on now stops a file's response as it arrives and hands it to SwiftDL,
+  so the box never opens and the page you were on stays put.
 
 ## [0.6.1] - 2026-11-30
 
 ### Fixed
 - The app froze on every "Start download" in 0.6.0, on all systems (#32).
-
-## [0.6.0-zh.1] - 2026-11-30
-
-本版为简体中文汉化版，基于上游 v0.6.0（MIT，非官方 fork，未改动任何下载逻辑）。
-
-- 同步：合并上游 v0.6.0（37 个文件，+4441/−134），包括 MCP AI 助手接口、手机扫码连接（本地远程页）、视频字幕 / SponsorBlock / 标题与封面写入、过期链接续传、自定义分类文件夹与文件类型、搜索与命令面板等
-- 汉化：分类编辑面板（分类、文件夹、文件类型、恢复默认及提示）、视频下载窗口（每次询问 / 最高 1080p / 最佳可用画质 / 字幕语言 / 赞助片段处理 / 标题与封面）、AI 助手与手机连接弹窗、搜索结果与命令项、下载窗口表头（分类 / 画质 / 保存到 / 已选择）等新增文案
-- 汉化：新增 Rust 端提示 —— 链接协议校验、链接过期后「再次点击即可续传」提示、字幕与封面处理进度、续传通知
-- 保持：分类目录名 `Video / Music / Programs / Compressed / Documents / Images / Other` 不译；MCP 工具名与参数描述保持英文以兼容 AI 客户端；`tauri.conf.json` 的 identifier 仍为 `com.swiftdl.app.cn`，带 `custom-protocol` 特性
 
 ## [0.6.0] - 2026-11-29
 

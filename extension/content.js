@@ -226,7 +226,7 @@
     const text = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
     if (/context invalidated|receiving end does not exist/i.test(error) || !chrome.runtime?.id) return "SwiftDL 扩展已更新，请刷新本页后重试。";
     if (/host not found|not allowed/i.test(error)) return "此浏览器尚未完成 SwiftDL 配置，请先打开一次 SwiftDL 应用后重试。";
-    return `SwiftDL 无法接管该下载：${text(error) || "应用无响应"}。`;
+    return `SwiftDL couldn't take this download: ${text(error) || "应用无响应"}.`;
   }
 
   // ---------- YouTube: qualities straight from the page ----------
@@ -305,7 +305,7 @@
     let res;
     try { res = await chrome.runtime.sendMessage({ type: "grab", url: decodeURI(url), filename, ...extra }); } catch (e) { res = { ok: false, error: String(e?.message || e) }; }
     if (res?.ok) {
-      label("已发送", true);
+      label("Sent", true);
       setTimeout(() => { label(); scheduleHide(); }, 1800);
     } else {
       label();
