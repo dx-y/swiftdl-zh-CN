@@ -34,6 +34,8 @@
   const LOGO = `<svg viewBox="0 0 64 64" width="16" height="16" aria-hidden="true"><rect width="64" height="64" rx="14.5" fill="#24262b"/><g fill="#fff" transform="translate(13 13) scale(1.1875)"><rect x="4.5" y="3" width="4.4" height="12" rx="2.2"/><rect x="10.9" y="3" width="4.4" height="17" rx="2.2"/><rect x="16.7" y="3" width="4.4" height="17" rx="2.2"/><rect x="23.1" y="3" width="4.4" height="12" rx="2.2"/><path d="M6 21.5 16 28l10-6.5" fill="none" stroke="#fff" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/></g></svg>`;
 
   let host, root, wrap, btn, panel, video = null, hideTimer = 0, raf = 0, open = false;
+  const positions = new WeakMap();
+  let drag = null, suppressClick = false;
 
   function build() {
     host = document.createElement("swiftdl-overlay");
@@ -49,7 +51,8 @@
       .wrap.on { opacity: 1; pointer-events: auto; }
       .btn { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px 0 7px; white-space: nowrap; border: 0; border-radius: 8px;
         background: #17181c; color: #f2f3f5; font-size: 12.5px; font-weight: 550; cursor: pointer;
-        box-shadow: inset 0 0 0 1px rgba(255,255,255,.14), 0 2px 8px rgba(0,0,0,.3); }
+        box-shadow: inset 0 0 0 1px rgba(255,255,255,.14), 0 2px 8px rgba(0,0,0,.3); touch-action: none; }
+      .btn.dragging { cursor: grabbing; }
       .btn:hover { background: #1f2025; }
       .btn .chev { opacity: .5; transition: transform .15s; }
       .btn .tick { display: none; }
@@ -83,11 +86,45 @@
       .panel:not(.note) .msg { padding: 8px 8px 10px; color: #a4a8b1; }
       .msg.err { color: #f0b3ae; }
     </style>
-    <div class="wrap"><button class="btn" title="用 SwiftDL 下载">${LOGO}<span>下载视频</span><svg class="chev" width="10" height="10" viewBox="0 0 10 10"><path d="M2 3.5l3 3 3-3" stroke="#fff" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg><svg class="tick" width="11" height="11" viewBox="0 0 12 12"><path d="M2.4 6.3l2.4 2.4 4.8-5.2" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div class="panel"></div></div>`;
+    <div class="wrap"><button class="btn" title="Download with SwiftDL (drag to move)">${LOGO}<span>下载视频</span><svg class="chev" width="10" height="10" viewBox="0 0 10 10"><path d="M2 3.5l3 3 3-3" stroke="#fff" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg><svg class="tick" width="11" height="11" viewBox="0 0 12 12"><path d="M2.4 6.3l2.4 2.4 4.8-5.2" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div class="panel"></div></div>`;
     wrap = root.querySelector(".wrap");
     btn = root.querySelector(".btn");
     panel = root.querySelector(".panel");
-    btn.addEventListener("click", (e) => { e.stopPropagation(); e.preventDefault(); toggle(); });
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation(); e.preventDefault();
+      if (suppressClick) { suppressClick = false; return; }
+      toggle();
+    });
+    btn.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || !video) return;
+      suppressClick = false;
+      const rect = btn.getBoundingClientRect();
+      drag = { id: e.pointerId, video, x: e.clientX, y: e.clientY, left: rect.left, top: rect.top, moved: false };
+      clearTimeout(hideTimer);
+      btn.setPointerCapture(e.pointerId);
+    });
+    btn.addEventListener("pointermove", (e) => {
+      if (!drag || drag.id !== e.pointerId) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+      drag.moved = true;
+      btn.classList.add("dragging");
+      const r = drag.video.getBoundingClientRect();
+      positions.set(drag.video, { x: drag.left + dx - r.left, y: drag.top + dy - r.top });
+      positionOverlay(r);
+      e.preventDefault();
+    });
+    const endDrag = (e) => {
+      if (!drag || drag.id !== e.pointerId) return;
+      suppressClick = drag.moved;
+      drag = null;
+      btn.classList.remove("dragging");
+      if (e.type === "pointercancel") suppressClick = false;
+      if (!wrap.matches(":hover")) scheduleHide();
+    };
+    btn.addEventListener("pointerup", endDrag);
+    btn.addEventListener("pointercancel", endDrag);
+    btn.addEventListener("lostpointercapture", endDrag);
     panel.addEventListener("click", (e) => {
       e.stopPropagation();
       const item = e.target.closest(".item:not([disabled])");
@@ -125,12 +162,20 @@
   const extOf = (url, mime) => (/\.([a-z0-9]{2,4})(?:$|[?#])/i.exec(new URL(url).pathname) || [])[1]?.toLowerCase() || (mime.split("/")[1] || "").replace(/^x-/, "").slice(0, 4) || "mp4";
   const title = () => (document.title || "video").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
 
+  function positionOverlay(r) {
+    const saved = positions.get(video);
+    const width = btn.offsetWidth, height = btn.offsetHeight;
+    const left = saved ? r.left + saved.x : r.right - 10 - width;
+    const top = saved ? r.top + saved.y : r.top + 10;
+    wrap.style.left = `${Math.max(width + 8, Math.min(innerWidth - 8, left + width))}px`;
+    wrap.style.top = `${Math.max(8, Math.min(innerHeight - height - 8, top))}px`;
+  }
+
   function position() {
     if (!video || !wrap.classList.contains("on")) { raf = 0; return; }
     const r = video.getBoundingClientRect();
     if (r.width < MIN_W || r.height < MIN_H || r.bottom < 0 || r.top > innerHeight) { hide(); raf = 0; return; }
-    wrap.style.left = `${Math.min(innerWidth - 8, r.right - 10)}px`;
-    wrap.style.top = `${Math.max(8, r.top + 10)}px`;
+    positionOverlay(r);
     raf = requestAnimationFrame(position);
   }
   // YouTube: once the pointer has rested on a video for a moment, ask the app
@@ -165,7 +210,7 @@
     if (!raf) raf = requestAnimationFrame(position);
   }
   function hide() { clearTimeout(prepTimer); prepTimer = 0; wrap?.classList.remove("on"); setOpen(false); video = null; }
-  function scheduleHide() { clearTimeout(hideTimer); if (!open) hideTimer = setTimeout(hide, 1600); }
+  function scheduleHide() { clearTimeout(hideTimer); if (!open && !drag) hideTimer = setTimeout(hide, 1600); }
   function setOpen(v) { open = v; wrap?.classList.toggle("open", v); }
 
   // Which captured stream is the video being watched. `items` is newest first.
@@ -322,7 +367,7 @@
     const now = performance.now();
     if (now - last < 120) return;
     last = now;
-    if (host && e.composedPath().includes(host)) return;
+    if (drag || (host && e.composedPath().includes(host))) return;
     const v = document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.tagName === "VIDEO");
     if (v) {
       const r = v.getBoundingClientRect();

@@ -36,6 +36,9 @@ pub struct Item {
     pub status: Status,
     pub error: Option<String>,
     pub category: String,
+    /// Empty is the default queue.
+    #[serde(default)]
+    pub queue: String,
     pub added_at: u64,
     pub completed_at: Option<u64>,
     pub resumable: bool,
@@ -175,6 +178,8 @@ struct Inner {
     next_confirm: u64,
     /// Download id -> label of the window showing its progress.
     windows: HashMap<u64, String>,
+    /// Plain-file downloads asked to ignore saved progress on their next start.
+    restart: std::collections::HashSet<u64>,
     next_id: u64,
     dirty: bool,
 }
@@ -198,11 +203,8 @@ impl DownloadManager {
             settings.download_dir = default_download_dir;
         }
         let mut items: Vec<Item> = load_json(&data_dir.join("downloads.json")).unwrap_or_default();
+        tidy_loaded_items(&mut items, &settings.queues);
         for item in &mut items {
-            // The app was closed mid-download: leave it paused, like IDM.
-            if item.status == Status::Downloading {
-                item.status = Status::Paused;
-            }
             if item.status != Status::Completed && item.remaining.is_empty() {
                 item.remaining = swiftdl_engine::saved_remaining(&item.path).unwrap_or_default();
             }
@@ -226,6 +228,7 @@ impl DownloadManager {
                 confirms: HashMap::new(),
                 next_confirm: 1,
                 windows: HashMap::new(),
+                restart: std::collections::HashSet::new(),
                 next_id,
                 dirty: false,
             }),
@@ -272,6 +275,7 @@ impl DownloadManager {
                 url: req.url,
                 filename: path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or(filename.clone()),
                 category,
+                queue: String::new(),
                 path,
                 size: req.size,
                 downloaded: 0,
@@ -330,6 +334,18 @@ impl DownloadManager {
         self.schedule();
     }
 
+    /// Re-queues stopped downloads to start from byte 0 (discarding mismatched
+    /// or non-resumable saved progress).
+    pub fn restart(self: &Arc<Self>, ids: &[u64]) {
+        {
+            let mut g = self.inner.lock().unwrap();
+            let marked = mark_restart(&mut g.items, ids);
+            g.restart.extend(marked);
+        }
+        self.changed();
+        self.schedule();
+    }
+
     pub fn remove(self: &Arc<Self>, ids: &[u64], delete_files: bool) {
         let removed: Vec<Item> = {
             let mut g = self.inner.lock().unwrap();
@@ -380,7 +396,12 @@ impl DownloadManager {
         }
         // Open windows (download windows) follow the theme at once.
         let _ = self.app.emit("settings", &settings);
-        self.inner.lock().unwrap().settings = settings;
+        {
+            let mut g = self.inner.lock().unwrap();
+            clear_removed_queues(&mut g.items, &settings.queues);
+            g.settings = settings;
+        }
+        self.changed();
         self.apply_autostart();
         self.save();
         self.schedule();
@@ -425,24 +446,32 @@ impl DownloadManager {
 
     /// Moves a waiting download to the front of the queue.
     pub fn download_next(&self, id: u64) -> bool {
-        let moved = {
-            let mut g = self.inner.lock().unwrap();
-            let pos = g.items.iter().position(|i| i.id == id && i.status == Status::Queued);
-            let first = g.items.iter().position(|i| i.status == Status::Queued);
-            match (pos, first) {
-                (Some(pos), Some(first)) => {
-                    let item = g.items.remove(pos);
-                    g.items.insert(first, item);
-                    true
-                }
-                _ => false,
-            }
-        };
+        let moved = move_to_front_queued(&mut self.inner.lock().unwrap().items, id);
         if moved {
             self.changed();
             self.save();
         }
         moved
+    }
+
+    /// Move a stopped or queued item to a configured queue.
+    pub fn set_queue(self: &Arc<Self>, id: u64, queue: String) -> Result<(), String> {
+        let queue = queue.trim().to_string();
+        {
+            let mut g = self.inner.lock().unwrap();
+            if !queue.is_empty() && !g.settings.queues.contains_key(&queue) {
+                return Err("That queue no longer exists.".into());
+            }
+            let item = g.items.iter_mut().find(|item| item.id == id).ok_or("Download not found.")?;
+            if item.status == Status::Downloading || item.status == Status::Completed {
+                return Err("Pause the download before changing its queue.".into());
+            }
+            item.queue = queue;
+        }
+        self.changed();
+        self.save();
+        self.schedule();
+        Ok(())
     }
 
     /// The chosen debrid service and its token.
@@ -676,14 +705,21 @@ impl DownloadManager {
     fn schedule(self: &Arc<Self>) {
         let to_start: Vec<(u64, Request, Kind, Arc<Progress>, crate::media::Note, CancellationToken)> = {
             let mut g = self.inner.lock().unwrap();
-            let Inner { items, running, settings, .. } = &mut *g;
+            let Inner { items, running, settings, restart, .. } = &mut *g;
             // A start time in the future holds the whole queue.
-            let held = settings.start_at > now_ms();
+            let held = settings.start_at > now_ms() || !daily_window_open(&settings.daily_start, &settings.daily_end, chrono::Local::now().format("%H:%M").to_string().as_str());
             let free = if held { 0 } else { settings.max_concurrent.max(1).saturating_sub(running.len()) };
             let connections = settings.connections;
+            let mut active: HashMap<String, usize> = HashMap::new();
+            for item in items.iter().filter(|i| i.status == Status::Downloading) {
+                *active.entry(item.queue.clone()).or_default() += 1;
+            }
             items
                 .iter_mut()
-                .filter(|i| i.status == Status::Queued)
+                .filter(|i| {
+                    if i.status != Status::Queued { return false; }
+                    claim_queue_slot(&mut active, &settings.queues, settings.max_concurrent, &i.queue)
+                })
                 .take(free)
                 .map(|item| {
                     let id = item.id;
@@ -693,7 +729,7 @@ impl DownloadManager {
                         dest: item.path.clone(),
                         connections,
                         headers: to_header_map(&item.headers),
-                        restart: false,
+                        restart: restart.remove(&id),
                         mirrors: item.mirrors.clone(),
                     };
                     let progress = Arc::new(Progress::default());
@@ -1153,6 +1189,7 @@ impl DownloadManager {
             for n in 0u64.. {
                 tick.tick().await;
                 this.check_start_time();
+                if n % 10 == 0 { this.schedule(); }
                 this.tick(n);
             }
         });
@@ -1182,13 +1219,151 @@ pub fn to_header_map(headers: &[(String, String)]) -> HeaderMap {
     map
 }
 
+fn tidy_loaded_items(items: &mut [Item], queues: &std::collections::BTreeMap<String, usize>) {
+    for item in items.iter_mut() {
+        // The app was closed mid-download: leave it paused, like IDM.
+        if item.status == Status::Downloading {
+            item.status = Status::Paused;
+        }
+    }
+    clear_removed_queues(items, queues);
+}
+
+fn clear_removed_queues(items: &mut [Item], queues: &std::collections::BTreeMap<String, usize>) {
+    for item in items.iter_mut() {
+        if !item.queue.is_empty() && !queues.contains_key(&item.queue) {
+            item.queue.clear();
+        }
+    }
+}
+
+fn move_to_front_queued(items: &mut Vec<Item>, id: u64) -> bool {
+    let pos = items.iter().position(|i| i.id == id && i.status == Status::Queued);
+    let first = items.iter().position(|i| i.status == Status::Queued);
+    match (pos, first) {
+        (Some(pos), Some(first)) => {
+            let item = items.remove(pos);
+            items.insert(first, item);
+            true
+        }
+        _ => false,
+    }
+}
+
+fn mark_restart(items: &mut [Item], ids: &[u64]) -> Vec<u64> {
+    let mut marked = vec![];
+    for item in items.iter_mut().filter(|i| ids.contains(&i.id)) {
+        if matches!(item.status, Status::Paused | Status::Error) && item.format.is_none() && item.torrent_files.is_none() {
+            item.status = Status::Queued;
+            item.error = None;
+            item.downloaded = 0;
+            item.remaining.clear();
+            item.segments.clear();
+            marked.push(item.id);
+        }
+    }
+    marked
+}
+
+fn claim_queue_slot(active: &mut HashMap<String, usize>, limits: &std::collections::BTreeMap<String, usize>, fallback: usize, queue: &str) -> bool {
+    let count = active.entry(queue.to_string()).or_default();
+    let limit = limits.get(queue).copied().unwrap_or(fallback).max(1);
+    if *count >= limit { return false; }
+    *count += 1;
+    true
+}
+
+#[cfg(test)]
+mod queue_tests {
+    use super::*;
+    #[test]
+    fn full_queue_does_not_block_another_queue() {
+        let mut counts = std::collections::HashMap::from([("Large".to_string(), 1)]);
+        let limits = std::collections::BTreeMap::from([("Large".to_string(), 1), ("Small".to_string(), 2), ("Zero".to_string(), 0)]);
+        assert!(!claim_queue_slot(&mut counts, &limits, 3, "Large"));
+        assert!(claim_queue_slot(&mut counts, &limits, 3, "Small"));
+        assert!(claim_queue_slot(&mut counts, &limits, 3, "Small"));
+        assert!(!claim_queue_slot(&mut counts, &limits, 3, "Small"));
+        assert!(claim_queue_slot(&mut counts, &limits, 3, ""));
+        // A zero limit is clamped to 1 so a queue never stalls permanently.
+        assert!(claim_queue_slot(&mut counts, &limits, 3, "Zero"));
+        assert!(!claim_queue_slot(&mut counts, &limits, 3, "Zero"));
+    }
+
+    #[test]
+    fn migrates_items_clears_removed_queues_moves_next_and_restarts() {
+        let mut items: Vec<Item> = serde_json::from_str(
+            r#"[
+                {"id":1,"url":"https://a/1.bin","filename":"1.bin","path":"1.bin","size":100,"downloaded":50,"status":"downloading","error":null,"category":"Other","addedAt":1,"completedAt":null,"resumable":true},
+                {"id":2,"url":"https://a/2.bin","filename":"2.bin","path":"2.bin","size":100,"downloaded":20,"status":"queued","error":null,"category":"Other","queue":"Gone","addedAt":2,"completedAt":null,"resumable":true},
+                {"id":3,"url":"https://a/3.bin","filename":"3.bin","path":"3.bin","size":100,"downloaded":30,"status":"queued","error":null,"category":"Other","queue":"Keep","addedAt":3,"completedAt":null,"resumable":true},
+                {"id":4,"url":"https://a/4.bin","filename":"4.bin","path":"4.bin","size":100,"downloaded":40,"status":"error","error":"mismatch","category":"Other","queue":"Keep","addedAt":4,"completedAt":null,"resumable":true},
+                {"id":5,"url":"https://youtube.com/watch?v=x","filename":"v.mp4","path":"v.mp4","size":null,"downloaded":0,"status":"error","error":"fail","category":"Video","format":"best","addedAt":5,"completedAt":null,"resumable":true}
+            ]"#,
+        )
+        .unwrap();
+        let queues = std::collections::BTreeMap::from([("Keep".to_string(), 1usize)]);
+        tidy_loaded_items(&mut items, &queues);
+        assert_eq!(items[0].status, Status::Paused);
+        assert_eq!(items[0].queue, "");
+        assert_eq!(items[1].queue, "", "orphaned queue cleared on startup");
+        assert_eq!(items[2].queue, "Keep");
+
+        // Download next moves id 3 ahead of queued id 2, while skipping paused id 1.
+        assert!(move_to_front_queued(&mut items, 3));
+        let queued_ids: Vec<u64> = items.iter().filter(|i| i.status == Status::Queued).map(|i| i.id).collect();
+        assert_eq!(queued_ids, vec![3, 2]);
+
+        // Restart only re-queues plain-file stopped items (4, not video item 5).
+        let marked = mark_restart(&mut items, &[4, 5]);
+        assert_eq!(marked, vec![4]);
+        assert_eq!(items.iter().find(|i| i.id == 4).unwrap().status, Status::Queued);
+        assert_eq!(items.iter().find(|i| i.id == 4).unwrap().downloaded, 0);
+        assert_eq!(items.iter().find(|i| i.id == 5).unwrap().status, Status::Error);
+
+        // Removing a queue moves its items back to Default ("").
+        clear_removed_queues(&mut items, &std::collections::BTreeMap::new());
+        assert!(items.iter().all(|i| i.queue.is_empty()));
+    }
+}
+
+/// Empty or invalid settings leave the queue unrestricted.
+fn daily_window_open(start: &str, end: &str, now: &str) -> bool {
+    fn minute(s: &str) -> Option<u16> {
+        let (h, m) = s.split_once(':')?;
+        if h.len() != 2 || m.len() != 2 { return None; }
+        let (h, m) = (h.parse::<u16>().ok()?, m.parse::<u16>().ok()?);
+        (h < 24 && m < 60).then_some(h * 60 + m)
+    }
+    let (Some(start), Some(end), Some(now)) = (minute(start), minute(end), minute(now)) else { return true };
+    if start == end { return true; }
+    if start < end { now >= start && now < end } else { now >= start || now < end }
+}
+
+#[cfg(test)]
+mod daily_window_tests {
+    use super::daily_window_open;
+    #[test]
+    fn daytime_and_overnight_windows() {
+        assert!(daily_window_open("09:00", "17:00", "09:00"));
+        assert!(!daily_window_open("09:00", "17:00", "17:00"));
+        assert!(daily_window_open("22:00", "06:00", "02:00"));
+        assert!(!daily_window_open("22:00", "06:00", "12:00"));
+        assert!(daily_window_open("22:00", "06:00", "22:00"));
+        assert!(!daily_window_open("22:00", "06:00", "06:00"));
+        assert!(daily_window_open("", "", "12:00"));
+        assert!(daily_window_open("09:00", "", "12:00"));
+        assert!(daily_window_open("12:00", "12:00", "03:00"));
+    }
+}
+
 /// A failure in plain words. A started file whose server now refuses it
 /// (401, 403, 410) almost always has a link that expired, and the fix is
 /// clicking it on the site again, which continues it (`continue_with`).
 fn explain_error(msg: &str, resumable_progress: bool) -> String {
     let refused = ["401", "403", "410"].iter().any(|code| msg.contains(&format!("returned {code}")) || msg.contains(&format!("got {code}")));
     if refused && resumable_progress {
-        format!("链接已过期。请在网站上再次点击该下载，SwiftDL 会从这里继续。（{msg}）")
+        format!("The link may have expired or the site may require you to sign in. Open the original page and click the download again to try to continue. ({msg})")
     } else {
         msg.to_string()
     }
@@ -1330,7 +1505,7 @@ mod link_refresh_tests {
     #[test]
     fn explains_an_expired_link() {
         let e = super::explain_error("server returned 403 Forbidden", true);
-        assert!(e.starts_with("链接已过期。"), "{e}");
+        assert!(e.starts_with("The link may have expired"), "{e}");
         assert_eq!(super::explain_error("server returned 403 Forbidden", false), "server returned 403 Forbidden", "nothing saved yet: nothing to continue");
         assert_eq!(super::explain_error("server returned 404 Not Found", true), "server returned 404 Not Found");
     }

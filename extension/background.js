@@ -17,9 +17,11 @@ const hostOf = (url) => { try { return new URL(url).hostname.replace(/^www\./, "
 // chrome.storage.local "log").
 async function log(event) {
   console.log("SwiftDL:", event);
-  const { log: entries = [] } = await chrome.storage.local.get("log");
-  entries.push(`${new Date().toISOString()} ${event}`);
-  await chrome.storage.local.set({ log: entries.slice(-30) });
+  try {
+    const { log: entries = [] } = await chrome.storage.local.get("log");
+    entries.push(`${new Date().toISOString()} ${event}`);
+    await chrome.storage.local.set({ log: entries.slice(-30) });
+  } catch { /* Logging must never interrupt a download. */ }
 }
 
 // ---------- talking to the app ----------
@@ -46,8 +48,10 @@ async function apiCall(method, params = []) {
     return { ok: false, error: "SwiftDL 未运行，或未开启远程控制（设置 > 远程控制）" };
   }
   const body = await res.json().catch(() => null);
-  if (body?.error) return { ok: false, error: body.error.message === "Unauthorized" ? "密钥与 SwiftDL 中的不一致" : body.error.message };
-  return { ok: true, version: body?.result?.version };
+  if (res.ok === false || !body) return { ok: false, error: "SwiftDL did not accept the request" };
+  if (body.error) return { ok: false, error: body.error.message === "Unauthorized" ? "密钥与 SwiftDL 中的不一致" : body.error.message };
+  if (body.result === undefined) return { ok: false, error: "SwiftDL sent an unexpected response" };
+  return { ok: true, version: body.result?.version };
 }
 
 async function cookieHeader(url) {
@@ -78,7 +82,7 @@ async function sendToApp({ url, referrer, filename, qualities, pick }) {
   // and still not reach an app that runs as administrator (#16).
   if (await apiConfig()) {
     reply = await apiCall("swiftdl.download", [message]);
-    if (reply.ok) return;
+    if (reply.ok) return "port";
     await log(`local API failed, trying the helper: ${reply.error}`);
   }
   try {
@@ -89,17 +93,23 @@ async function sendToApp({ url, referrer, filename, qualities, pick }) {
     reply = await chrome.runtime.sendNativeMessage(HOST, message);
   }
   if (!reply?.ok) throw new Error(reply?.error || "SwiftDL 未接受该下载");
+  return "helper";
 }
 
-const ping = () =>
-  chrome.runtime.sendNativeMessage(HOST, { type: "ping" })
-    .then((r) => ({ ok: !!r?.ok, version: r?.version }))
-    .catch(async (e) => {
-      const native = String(e?.message || e);
-      if (!(await apiConfig())) return { ok: false, error: native };
-      const r = await apiCall("aria2.getVersion");
-      return r.ok ? { ok: true, version: r.version, via: "port" } : { ok: false, error: r.error, native };
-    });
+// Report which connection works, including a helper that replied but rejected ping.
+async function ping() {
+  let nativeError = "";
+  try {
+    const reply = await chrome.runtime.sendNativeMessage(HOST, { type: "ping" });
+    if (reply?.ok) return { ok: true, version: reply.version, via: "helper" };
+    nativeError = reply?.error || "The helper did not accept the connection.";
+  } catch (e) {
+    nativeError = String(e?.message || e);
+  }
+  if (!(await apiConfig())) return { ok: false, error: nativeError };
+  const result = await apiCall("aria2.getVersion");
+  return result.ok ? { ok: true, version: result.version, via: "port" } : { ok: false, error: result.error, native: nativeError };
+}
 
 function flashBadge(text, color, tabId) {
   chrome.action.setBadgeBackgroundColor({ color });
@@ -129,7 +139,7 @@ chrome.tabs.onUpdated.addListener((_id, info) => markBrowser(info.url));
 async function shouldTake(item) {
   const settings = await getSettings();
   const url = item.finalUrl || item.url;
-  await log(`created #${item.id} state=${item.state} ${url}`);
+  await log(`created #${item.id} state=${item.state}`);
   if (!settings.enabled || item.state !== "in_progress") return false;
   // blob:, data: and file: URLs only exist inside the browser.
   if (!/^https?:/i.test(url)) return false;
@@ -218,13 +228,19 @@ async function handOver(item) {
   const url = item.finalUrl || item.url;
   const { referrer, filename } = item;
   try {
-    await sendToApp({ url, referrer, filename });
+    const via = await sendToApp({ url, referrer, filename });
     await log(`#${item.id} handed to SwiftDL`);
+    await chrome.storage.local.set({ lastHandoff: { status: via === "port" ? "accepted" : "helper", at: Date.now() } }).catch(() => {});
     flashBadge("✓", "#2f9e6a");
   } catch (err) {
     await log(`#${item.id} left to the browser: ${err?.message || err}`);
     browserOnce.set(url.split("#")[0], Date.now() + 60000);
-    await chrome.downloads.download({ url }).catch(() => {});
+    try {
+      await chrome.downloads.download({ url });
+      await chrome.storage.local.set({ lastHandoff: { status: "browser", at: Date.now() } }).catch(() => {});
+    } catch {
+      await chrome.storage.local.set({ lastHandoff: { status: "failed", at: Date.now() } }).catch(() => {});
+    }
     flashBadge("!", "#dc4b4b");
   }
 }

@@ -6,12 +6,28 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.6.2-zh.1] - 2026-12-01
-本版为简体中文汉化版，基于上游 v0.6.2（MIT，非官方 fork）。
+## [0.6.5-zh.1] - 2026-12-05
+本版为简体中文汉化版，基于上游 v0.6.5（MIT，非官方 fork）。
 
 - 由 upstream-watch 自动重放 tools/apply-zh.py 的既有文案映射
 - 上游本版新增界面可能仍有英文残留，请按 docs/SYNC-zh-CN.md 第二节补译
 
+
+## [0.6.5] - 2026-12-05
+
+### Added
+- Check the browser extension's connection and see whether the last handoff reached SwiftDL or returned to the browser.
+- Publish SHA-256 checksums for release assets.
+- Filter files found on a page by name or address and see how many are selected.
+- Set a daily time window for starting queued downloads.
+- Create named download queues with their own concurrency limits.
+- Restart errored file downloads from scratch with **Start over** when saved progress cannot be resumed.
+
+### Fixed
+- Reject incorrect byte ranges and preserve partial downloads when saved progress no longer matches the file, the server stops supporting resume, or the destination becomes occupied.
+
+### Changed
+- Drag the video download button out of the way when it covers a site control (#31).
 
 ## [0.6.2] - 2026-12-01
 

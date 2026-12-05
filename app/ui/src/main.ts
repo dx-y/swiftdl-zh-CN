@@ -281,8 +281,9 @@ function renderInspector() {
 
   const dir = it.path.replace(/[\\/][^\\/]*$/, "");
   const props = `
-    <dt>保存位置</dt><dd><span class="link" data-ins="folder" title="${esc(it.path)}">${esc(dir)}</span><button class="copy" data-ins="copy-path" title="复制路径">${icon("copy")}</button></dd>
-    <dt>Source</dt><dd><span title="${esc(it.url)}">${esc(it.url)}</span><button class="copy" data-ins="copy" title="复制链接">${icon("copy")}</button></dd>
+    <dt>保存位置</dt><dd><button type="button" class="link" data-ins="folder" title="${esc(it.path)}">${esc(dir)}</button><button type="button" class="copy" data-ins="copy-path" title="复制路径" aria-label="复制路径">${icon("copy")}</button></dd>
+    <dt>Source</dt><dd><span title="${esc(it.url)}">${esc(it.url)}</span><button type="button" class="copy" data-ins="copy" title="复制链接" aria-label="复制链接">${icon("copy")}</button></dd>
+    <dt>Queue</dt><dd><select class="queue-select" id="ins-queue" aria-label="Download queue" ${it.status === "downloading" || it.status === "completed" ? "disabled" : ""}><option value="">Default</option>${Object.keys(settings().queues || {}).map((q) => `<option value="${esc(q)}"${q === it.queue ? " selected" : ""}>${esc(q)}</option>`).join("")}</select></dd>
     <dt>Resumable</dt><dd><span>${it.resumable ? "是" : "否，服务器不支持"}</span></dd>
     <dt>Added</dt><dd><span>${new Date(it.addedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</span></dd>
     ${it.error ? `<dt>Error</dt><dd><span style="color:var(--red)" title="${esc(it.error)}">${esc(it.error)}</span></dd>` : ""}`;
@@ -437,6 +438,7 @@ async function call<K extends keyof Commands>(cmd: K, ...args: Commands[K][0] ex
 
 // ---------- actions ----------
 const resume = (ids: number[]) => { if (ids.length) call("resume", { ids }); };
+const restart = (ids: number[]) => { if (ids.length) call("restart", { ids }); };
 const pause = (ids: number[]) => { if (ids.length) call("pause", { ids }); };
 const copy = (text: string, msg: string) => navigator.clipboard.writeText(text).then(() => toast(msg, "ok"));
 function toggle(it: Item | null | undefined) {
@@ -552,6 +554,7 @@ function itemMenu(it: Item, x: number, y: number, above = false) {
     "-",
     isActive(it) ? { icon: "pause", label: "暂停", keys: ["Space"], run: () => pause([it.id]) }
       : { icon: it.status === "error" ? "retry" : "play", label: it.status === "error" ? "重试" : "继续", keys: ["Space"], enabled: it.status !== "completed", run: () => resume([it.id]) },
+    { icon: "retry", label: "Start over", enabled: it.status === "error" && !it.format && !it.torrentFiles, run: () => restart([it.id]) },
     { icon: "play", label: "下一个下载", enabled: it.status === "queued", run: () => downloadNext(it) },
     { icon: "open", label: "用浏览器下载", enabled: it.status === "error", run: () => act("browser", it) },
     { icon: "link", label: "用剪贴板链接替换", enabled: it.status === "error" || it.status === "paused", run: () => replaceLink(it) },
@@ -561,7 +564,7 @@ function itemMenu(it: Item, x: number, y: number, above = false) {
   ], above);
 }
 document.addEventListener("mousedown", (e) => { if (!target(e).closest<HTMLElement>("#menu") && !target(e).closest<HTMLElement>("#limit-btn") && !target(e).closest<HTMLElement>("[data-ins=more]")) $("menu").hidden = true; });
-document.addEventListener("contextmenu", (e) => { if (!target(e).closest<HTMLElement>("input")) e.preventDefault(); });
+document.addEventListener("contextmenu", (e) => { if (!target(e).closest<HTMLElement>("input, textarea")) e.preventDefault(); });
 
 // ---------- events ----------
 // Double-click is read from mousedown's click count: a live row's details
@@ -595,6 +598,13 @@ $("rows").addEventListener("mousedown", (e) => {
 });
 $("rows").addEventListener("contextmenu", (e) => { const r = target(e).closest<HTMLElement>(".row"); const it = r ? byId(Number(r.dataset.id)) : undefined; if (it && state.picked.size > 1 && state.picked.has(it.id)) { e.preventDefault(); manyMenu(chosen(), e.clientX, e.clientY); } else if (it) { e.preventDefault(); itemMenu(it, e.clientX, e.clientY); } });
 $("list").addEventListener("mousedown", (e) => { if (!target(e).closest<HTMLElement>(".row") && !target(e).closest<HTMLElement>(".ghead") && !target(e).closest<HTMLElement>(".empty") && state.selected != null) { state.selected = null; render(); } });
+$("inspector").addEventListener("change", async (e) => {
+  const input = target(e) as HTMLSelectElement;
+  const it = byId(state.selected);
+  if (input.id !== "ins-queue" || !it) return;
+  try { await invoke("set_queue", { id: it.id, queue: input.value }); }
+  catch (error) { toast(String(error), "err"); renderInspector(); }
+});
 $("inspector").addEventListener("click", (e) => {
   const b = target(e).closest<HTMLElement>("[data-ins]");
   if (!b) return;
@@ -632,7 +642,7 @@ $("limit-btn").onclick = (e) => { const r = (e.currentTarget as HTMLElement).get
 document.addEventListener("keydown", (e) => {
   const mod = e.ctrlKey || e.metaKey, k = e.key;
   if (mod && k.toLowerCase() === "k") { e.preventDefault(); if (!$("dlg-palette").open) openPalette(); return; }
-  if (document.querySelector("dialog[open]") || target(e).matches?.("input")) return;
+  if (document.querySelector("dialog[open]") || target(e).closest?.("input, textarea, select")) return;
   const it = byId(state.selected);
   if (mod && k.toLowerCase() === "n") { e.preventDefault(); openComposer(); }
   else if (mod && k === ",") { e.preventDefault(); openSettings(); }
@@ -652,7 +662,7 @@ document.addEventListener("keydown", (e) => {
 
 const firstUrl = (t: string | null | undefined) => (t || "").split(/\s+/).find((s) => /^(https?:\/\/|magnet:\?)\S+$/i.test(s));
 document.addEventListener("paste", (e) => {
-  if (document.querySelector("dialog[open]") || target(e).matches?.("input")) return;
+  if (document.querySelector("dialog[open]") || target(e).closest?.("input, textarea, select")) return;
   const url = firstUrl(e.clipboardData?.getData("text"));
   if (url) openComposer({ url });
 });
@@ -876,34 +886,41 @@ type Found = { url: string; name: string };
 const grab = { all: [] as Found[], picked: new Set<string>(), cat: "File", q: "" };
 const looksLikeFile = (n: string) => /\.[a-z0-9]{2,5}$/i.test(n) && !/\.(html?|php|aspx?|jsp|js|css|json|xml|map)$/i.test(n);
 function grabVisible(): Found[] {
-  return grab.all.filter((f) => (grab.cat === "File" ? looksLikeFile(f.name) : grab.cat === "All" ? true : looksLikeFile(f.name) && catOf(f.name, state.settings?.categories) === grab.cat));
+  const query = grab.q.trim().toLowerCase();
+  return grab.all.filter((f) => (grab.cat === "File" ? looksLikeFile(f.name) : grab.cat === "All" ? true : looksLikeFile(f.name) && catOf(f.name, state.settings?.categories) === grab.cat)
+    && (!query || f.name.toLowerCase().includes(query) || f.url.toLowerCase().includes(query)));
 }
 function renderGrab() {
   const list = grabVisible();
   const cats = ["File", ...Object.keys(CATS).filter((c) => c !== "Other" && grab.all.some((f) => looksLikeFile(f.name) && catOf(f.name, state.settings?.categories) === c)), "All"];
-  $("grab-chips").innerHTML = cats.map((c) => `<button type="button" class="chip${c === grab.cat ? " on" : ""}" data-c="${c}"><span>${c === "File" ? "All files" : c === "All" ? "Every link" : c}</span></button>`).join("");
+  $("grab-chips").innerHTML = cats.map((c) => `<button type="button" class="chip${c === grab.cat ? " on" : ""}" data-c="${c}" aria-pressed="${c === grab.cat}"><span>${c === "File" ? "All files" : c === "All" ? "Every link" : c}</span></button>`).join("");
   $("grab-list").innerHTML = list.map((f) => `<label class="grab-row"><input type="checkbox" data-u="${esc(f.url)}"${grab.picked.has(f.url) ? " checked" : ""}><span class="gn" title="${esc(f.url)}">${esc(f.name || f.url)}</span><span class="gh">${esc(host(f.url))}</span></label>`).join("") || `<p class="muted" style="padding:10px 12px">Nothing here.</p>`;
   const n = grab.picked.size;
+  if (grab.all.length) $("grab-state").textContent = `${list.length} shown · ${n} selected`;
   $("grab-go").disabled = !n;
   $("grab-go").textContent = n ? `Download ${n} file${n === 1 ? "" : "s"}` : "Download";
   $("grab-all").textContent = list.length && list.every((f) => grab.picked.has(f.url)) ? "全不选" : "全选";
 }
+let grabRequest = 0;
 async function loadGrab() {
+  const request = ++grabRequest;
   const url = $("grab-url").value.trim();
   if (!/^https?:\/\//i.test(url)) return;
   $("grab-state").textContent = "正在读取页面…";
   try {
-    grab.all = await invoke("grab_page", { url });
+    const found = await invoke("grab_page", { url });
+    if (request !== grabRequest) return;
+    grab.all = found;
     grab.picked.clear();
     $("grab-state").textContent = grab.all.length ? `${grabVisible().length} files on this page` : "此页面未找到链接";
     renderGrab();
-  } catch (e) { $("grab-state").textContent = `Couldn't read that page: ${e}`; }
+  } catch (e) { if (request === grabRequest) $("grab-state").textContent = `Couldn't read that page: ${e}`; }
 }
 $("add-grab").onclick = () => {
   const url = $("add-url").value.trim();
   $("dlg-add").close();
   $("grab-url").value = /^https?:\/\//i.test(url) ? url : "";
-  grab.all = []; grab.picked.clear(); grab.cat = "File"; $("grab-state").textContent = ""; renderGrab();
+  grabRequest++; grab.all = []; grab.picked.clear(); grab.cat = "File"; grab.q = ""; $("grab-filter").value = ""; $("grab-state").textContent = ""; renderGrab();
   $("dlg-grab").showModal();
   $("grab-url").focus();
   if ($("grab-url").value) loadGrab();
@@ -911,6 +928,7 @@ $("add-grab").onclick = () => {
 $("grab-x").onclick = () => $("dlg-grab").close();
 $("grab-url").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); loadGrab(); } });
 $("grab-url").addEventListener("paste", () => setTimeout(loadGrab, 50));
+$("grab-filter").addEventListener("input", () => { grab.q = $("grab-filter").value; renderGrab(); });
 $("grab-chips").addEventListener("click", (e) => { const b = target(e).closest<HTMLElement>("[data-c]"); if (b) { grab.cat = b.dataset.c!; renderGrab(); } });
 $("grab-list").addEventListener("change", (e) => { const i = target(e) as HTMLInputElement; if (i.dataset.u) { i.checked ? grab.picked.add(i.dataset.u) : grab.picked.delete(i.dataset.u); renderGrab(); } });
 $("grab-all").onclick = () => { const list = grabVisible(); const all = list.every((f) => grab.picked.has(f.url)); list.forEach((f) => (all ? grab.picked.delete(f.url) : grab.picked.add(f.url))); renderGrab(); };
@@ -1031,7 +1049,10 @@ function openSettings(tab = "general") {
   renderSeed();
   setWhenDone = s.whenDone || "nothing";
   renderWhenDone();
+  $("set-queues").value = Object.entries(s.queues || {}).map(([name, limit]) => `${name} = ${limit}`).join("\n");
   setStartAt = s.startAt || 0;
+  $("set-daily-start").value = s.dailyStart || "";
+  $("set-daily-end").value = s.dailyEnd || "";
   renderStartAt();
   setDir = s.downloadDir; $("set-dir").textContent = setDir;
   $("set-sort").checked = s.sortIntoCategories;
@@ -1069,6 +1090,7 @@ function openSettings(tab = "general") {
   $("set-concurrent").value = String(s.maxConcurrent);
   setLimitKib = s.speedLimitKib;
   renderLimits();
+  $("set-err").textContent = "";
   showTab(tab);
   $("dlg-settings").showModal();
 }
@@ -1080,6 +1102,7 @@ function renderLimits() {
 $("set-limits").addEventListener("click", (e) => { const b = target(e).closest<HTMLElement>("[data-k]"); if (b) { setLimitKib = Number(b.dataset.k); renderLimits(); } });
 $("set-limit-custom").addEventListener("input", (e) => { setLimitKib = Math.max(0, Number.parseInt($("set-limit-custom").value, 10) || 0); renderLimits(); });
 function showTab(tab: string) {
+  $("set-err").textContent = "";
   $("set-nav").querySelectorAll<HTMLElement>("[data-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   document.querySelectorAll<HTMLElement>("[data-panel]").forEach((p) => (p.hidden = p.dataset.panel !== tab));
   // Nothing to save on these tabs (Browser has a setting only once the store listing exists).
@@ -1221,6 +1244,25 @@ async function saveSettings(s: Settings) {
 }
 $("form-settings").addEventListener("submit", async (e) => {
   e.preventDefault();
+  $("set-err").textContent = "";
+  if (!!$("set-daily-start").value !== !!$("set-daily-end").value) {
+    showTab("speed");
+    $("set-err").textContent = "Set both daily window times, or clear both.";
+    ($("set-daily-start").value ? $("set-daily-end") : $("set-daily-start")).focus();
+    return;
+  }
+  const queues: Record<string, number> = Object.create(null);
+  for (const line of $("set-queues").value.split("\n").map((line: string) => line.trim()).filter(Boolean)) {
+    const match = /^(.*?)\s*=\s*(\d+)$/.exec(line);
+    const name = match ? match[1].trim() : "";
+    if (!match || !name || name.length > 60 || Number(match[2]) < 1 || Number(match[2]) > 10 || Object.hasOwn(queues, name)) {
+      showTab("speed");
+      $("set-err").textContent = "Use one unique queue per line: name = limit (1–10).";
+      $("set-queues").focus();
+      return;
+    }
+    queues[name] = Number(match[2]);
+  }
   const clamp = (v: string, lo: number, hi: number, d: number) => Math.min(hi, Math.max(lo, Number.parseInt(v, 10) || d));
   await saveSettings({
     downloadDir: setDir || settings().downloadDir,
@@ -1228,6 +1270,7 @@ $("form-settings").addEventListener("submit", async (e) => {
     categories: setCats,
     connections: clamp($("set-conns").value, 1, 32, 8),
     maxConcurrent: clamp($("set-concurrent").value, 1, 10, 3),
+    queues,
     speedLimitKib: setLimitKib,
     askBeforeDownload: $("set-ask").checked,
     notifyOnComplete: $("set-notify").checked,
@@ -1255,6 +1298,8 @@ $("form-settings").addEventListener("submit", async (e) => {
     seedUntil: setSeed,
     whenDone: setWhenDone,
     startAt: setStartAt,
+    dailyStart: $("set-daily-start").value,
+    dailyEnd: $("set-daily-end").value,
   });
   $("dlg-settings").close();
   toast("设置已保存", "ok");

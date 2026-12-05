@@ -46,6 +46,8 @@ pub struct Settings {
     pub connections: usize,
     /// Downloads running at the same time; the rest wait in the queue.
     pub max_concurrent: usize,
+    /// Named queues and their maximum simultaneous downloads.
+    pub queues: std::collections::BTreeMap<String, usize>,
     /// Global limit across all downloads, KiB/s. 0 = unlimited.
     pub speed_limit_kib: u64,
     /// Save into Downloads\Video, Downloads\Music... by file type.
@@ -73,6 +75,9 @@ pub struct Settings {
     pub when_done: String,
     /// Hold the queue until this time (ms since epoch). 0 = no schedule.
     pub start_at: u64,
+    /// Optional local daily window for starting queued downloads (HH:MM).
+    pub daily_start: String,
+    pub daily_end: String,
     /// Proxy for downloads, e.g. "http://127.0.0.1:8080". Empty follows the
     /// system's. Downloads use a change after SwiftDL restarts.
     pub proxy: String,
@@ -116,6 +121,7 @@ impl Default for Settings {
             download_dir: PathBuf::new(),
             connections: 8,
             max_concurrent: 3,
+            queues: std::collections::BTreeMap::new(),
             speed_limit_kib: 0,
             sort_into_categories: true,
             categories: default_categories(),
@@ -129,6 +135,8 @@ impl Default for Settings {
             seed_until: "stop".into(),
             when_done: "nothing".into(),
             start_at: 0,
+            daily_start: String::new(),
+            daily_end: String::new(),
             proxy: String::new(),
             bind_address: String::new(),
             watch_clipboard: false,
@@ -248,5 +256,8 @@ mod tests {
     fn older_settings_get_the_default_categories() {
         let s: Settings = serde_json::from_str(r#"{"sortIntoCategories":true}"#).unwrap();
         assert_eq!(s.categories, default_categories());
+        assert!(s.queues.is_empty());
+        assert_eq!(s.daily_start, "");
+        assert_eq!(s.daily_end, "");
     }
 }

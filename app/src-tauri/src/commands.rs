@@ -130,6 +130,11 @@ pub fn resume(m: Mgr, ids: Vec<u64>) {
 }
 
 #[tauri::command]
+pub fn restart(m: Mgr, ids: Vec<u64>) {
+    m.restart(&ids);
+}
+
+#[tauri::command]
 pub fn remove(m: Mgr, ids: Vec<u64>, delete_files: bool) {
     m.remove(&ids, delete_files);
 }
@@ -352,6 +357,12 @@ pub async fn add_metalink(m: Mgr<'_>, url: String) -> Result<(String, usize), St
 #[tauri::command]
 pub fn download_next(m: Mgr, id: u64) -> bool {
     m.download_next(id)
+}
+
+/// Assigns a waiting download to a named queue (empty means default).
+#[tauri::command]
+pub fn set_queue(m: Mgr, id: u64, queue: String) -> Result<(), String> {
+    m.set_queue(id, queue)
 }
 
 /// Replaces a stopped download's address and resumes it.

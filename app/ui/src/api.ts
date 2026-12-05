@@ -20,6 +20,7 @@ export interface Item {
   status: Status;
   error: string | null;
   category: string;
+  queue: string;
   addedAt: number;
   completedAt: number | null;
   resumable: boolean;
@@ -42,6 +43,7 @@ export interface Settings {
   downloadDir: string;
   connections: number;
   maxConcurrent: number;
+  queues: Record<string, number>;
   speedLimitKib: number;
   sortIntoCategories: boolean;
   /** Each category's folder and extensions (Settings, #30). */
@@ -58,6 +60,8 @@ export interface Settings {
   whenDone: string;
   /** The queue is held until this time (ms since epoch); 0 = no schedule. */
   startAt: number;
+  dailyStart: string;
+  dailyEnd: string;
   /** Proxy for downloads, like http://127.0.0.1:8080; empty follows the system's. */
   proxy: string;
   /** Send downloads out from this local address only (a VPN adapter's). */
@@ -133,6 +137,7 @@ export interface Commands {
   add_playlist: [{ entries: { url: string; title: string }[]; mode: string }, number];
   set_url: [{ id: number; url: string }, void];
   download_next: [{ id: number }, boolean];
+  set_queue: [{ id: number; queue: string }, void];
   add_metalink: [{ url: string }, [string, number]];
   grab_page: [{ url: string }, { url: string; name: string }[]];
   open_in_browser: [{ url: string }, void];
@@ -144,6 +149,7 @@ export interface Commands {
   add_download: [{ req: AddRequest }, number];
   pause: [Ids, void];
   resume: [Ids, void];
+  restart: [Ids, void];
   remove: [Ids & { deleteFiles: boolean }, void];
   open_file: [{ id: number }, void];
   open_folder: [{ id: number }, void];
