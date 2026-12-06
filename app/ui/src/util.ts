@@ -57,6 +57,20 @@ export const CATS: Record<string, Cat> = {
 };
 export const catInfo = (name: string | null | undefined): Cat => CATS[name ?? ""] || CATS.Other;
 
+/** Display names for categories. The keys are the data-level category names
+ *  (what the backend stores and what names the download subfolder), so they are
+ *  deliberately left in English: only what the user reads is translated. */
+export const CAT_LABELS: Record<string, string> = {
+  Video: "视频",
+  Music: "音乐",
+  Programs: "程序",
+  Compressed: "压缩包",
+  Documents: "文档",
+  Images: "图片",
+  Other: "其他",
+};
+export const catLabel = (name: string | null | undefined): string => CAT_LABELS[name ?? ""] || (name ?? "");
+
 /** A file type's category: its extensions, and the folder "Sort by file type"
  *  saves it in (a name inside the download folder, or a full path). */
 export interface Category { name: string; folder: string; extensions: string[] }

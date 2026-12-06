@@ -392,6 +392,101 @@ for rel in files:
 print(json.dumps(report, ensure_ascii=False, indent=1))
 
 
+# ============ 分类名的显示层（左侧“类型”列表 / 右侧标题 / 分类下拉框） ============
+# Video / Music / Programs / Compressed / Documents / Images / Other 既是界面文案，
+# 又是后端数据键（settings.rs 里的默认分类名，同时决定“按类型保存”的子文件夹名，
+# 见 util.ts 的 defaultCategories）。所以不能像普通文案那样替换字符串，否则
+# CATS[item.category] 全部落到 Other、下载目录也会变成中文名。
+# 这里改成“英文键 + 中文显示名”：只翻译用户看到的部分，数据键原样保留。
+CAT_LABEL_BLOCK = '''
+
+/** Display names for categories. The keys are the data-level category names
+ *  (what the backend stores and what names the download subfolder), so they are
+ *  deliberately left in English: only what the user reads is translated. */
+export const CAT_LABELS: Record<string, string> = {
+  Video: "视频",
+  Music: "音乐",
+  Programs: "程序",
+  Compressed: "压缩包",
+  Documents: "文档",
+  Images: "图片",
+  Other: "其他",
+};
+export const catLabel = (name: string | null | undefined): string => CAT_LABELS[name ?? ""] || (name ?? "");'''
+
+PATCHES = [
+    # (文件, 锚点, 替换, 幂等标记)
+    ("src/util.ts",
+     'export const catInfo = (name: string | null | undefined): Cat => CATS[name ?? ""] || CATS.Other;',
+     'export const catInfo = (name: string | null | undefined): Cat => CATS[name ?? ""] || CATS.Other;' + CAT_LABEL_BLOCK,
+     'CAT_LABELS'),
+    ("src/main.ts",
+     'import { icon, CATS, catOf, parts, bytes, speed, dur, when, esc, host, segBar, defaultCategories, isAbsolute } from "./util";',
+     'import { icon, CATS, catOf, catLabel, parts, bytes, speed, dur, when, esc, host, segBar, defaultCategories, isAbsolute } from "./util";',
+     'catOf, catLabel'),
+    ("src/main.ts",
+     'data-toggle="types">Types ${icon("chevDown")}</button>`;\n  if (state.typesOpen) for (const name of Object.keys(CATS)) html += item(name, name, typeIcon(name), count((i) => i.category === name));',
+     'data-toggle="types">类型 ${icon("chevDown")}</button>`;\n  if (state.typesOpen) for (const name of Object.keys(CATS)) html += item(name, catLabel(name), typeIcon(name), count((i) => i.category === name));',
+     '类型 ${icon("chevDown")}'),
+    ("src/main.ts",
+     '$("h-name").textContent = v ? v.name : state.view;',
+     '$("h-name").textContent = v ? v.name : catLabel(state.view);',
+     'v.name : catLabel(state.view)'),
+    ("src/main.ts",
+     '${cat(it).color}"></i>${esc(it.category)}</span><span class="m-size">',
+     '${cat(it).color}"></i>${esc(catLabel(it.category))}</span><span class="m-size">',
+     'esc(catLabel(it.category))'),
+    ("src/main.ts",
+     '<i class="dot" style="background:${(CATS[i.category] || CATS.Other).color}"></i><span>${esc(i.category)}</span>',
+     '<i class="dot" style="background:${(CATS[i.category] || CATS.Other).color}"></i><span>${esc(catLabel(i.category))}</span>',
+     'esc(catLabel(i.category))'),
+    ("src/main.ts",
+     'label: `Go to ${v.name}`, run: () => { state.view = k; render(); } })),\n    ...Object.keys(CATS).map((c): PalItem => ({ type: c, label: `Go to ${c}`',
+     'label: `转到 ${v.name}`, run: () => { state.view = k; render(); } })),\n    ...Object.keys(CATS).map((c): PalItem => ({ type: c, label: `转到 ${catLabel(c)}`',
+     'label: `转到 ${v.name}`'),
+    ("src/main.ts",
+     '<i style="background:${(CATS[c.name] || CATS.Other).color}"></i>${esc(c.name)}</span>',
+     '<i style="background:${(CATS[c.name] || CATS.Other).color}"></i>${esc(catLabel(c.name))}</span>',
+     'esc(catLabel(c.name))'),
+    ("src/main.ts",
+     'moved.push(`.${o.extensions.filter((x) => !keep.includes(x)).join(", .")} from ${o.name}`); o.extensions = keep; }',
+     'moved.push(`.${o.extensions.filter((x) => !keep.includes(x)).join(", .")}（原属${catLabel(o.name)}）`); o.extensions = keep; }',
+     '（原属${catLabel(o.name)}）'),
+    ("src/main.ts",
+     'if (moved.length) toast(`Moved ${moved.join("; ")} to ${c.name}`, "ok");',
+     'if (moved.length) toast(`已把 ${moved.join("; ")} 移到${catLabel(c.name)}`, "ok");',
+     '移到${catLabel(c.name)}'),
+    ("src/download.ts",
+     'import { icon, CATS, catOf, catDir, bytes, speed, dur, when, esc, host, catInfo, segBar } from "./util";',
+     'import { icon, CATS, catOf, catDir, catLabel, bytes, speed, dur, when, esc, host, catInfo, segBar } from "./util";',
+     'catDir, catLabel'),
+    ("src/download.ts",
+     '${Object.keys(CATS).map((c) => `<option>${c}</option>`).join("")}',
+     '${Object.keys(CATS).map((c) => `<option value="${c}">${catLabel(c)}</option>`).join("")}',
+     '`<option value="${c}">${catLabel(c)}</option>`'),
+]
+
+
+def patch_cat_labels():
+    done = 0
+    for rel, old, new, marker in PATCHES:
+        p = os.path.join(ROOT, rel.replace("/", os.sep))
+        if not os.path.exists(p):
+            continue
+        t = open(p, encoding="utf-8").read()
+        if marker in t:          # 已经打过这个补丁
+            continue
+        if old not in t:         # 上游改了这段代码，留给人看
+            print("  ! 锚点未命中，跳过:", rel, old[:50].replace("\n", " "))
+            continue
+        open(p, "w", encoding="utf-8", newline="\n").write(t.replace(old, new, 1))
+        done += 1
+    print("分类名显示补丁:", done, "处")
+
+
+patch_cat_labels()
+
+
 # ============ Rust 端（托盘菜单 / 通知 / 状态提示） ============
 # 逻辑比较键（label/枚举/按键名）：生成 MAP 时也不要收录
 LOGIC_KEYS = {"Delete", "Backspace", "Audio only", "New download", "Other"}
