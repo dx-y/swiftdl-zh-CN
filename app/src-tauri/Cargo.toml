@@ -9,6 +9,12 @@ license.workspace = true
 name = "swiftdl-app"
 path = "src/main.rs"
 
+[features]
+# Release builds must embed the built frontend instead of talking to `devUrl`.
+# Keeping this on by default means a plain `cargo build --release` is production-safe.
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
 [build-dependencies]
 tauri-build = { version = "2.7.4", features = [] }
 serde_json = "1.0.154"
