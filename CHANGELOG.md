@@ -6,12 +6,24 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.6.5-zh.1] - 2026-12-05
-本版为简体中文汉化版，基于上游 v0.6.5（MIT，非官方 fork）。
+## [0.6.6-zh.1] - 2026-12-16
+本版为简体中文汉化版，基于上游 v0.6.6（MIT，非官方 fork）。
 
 - 由 upstream-watch 自动重放 tools/apply-zh.py 的既有文案映射
 - 上游本版新增界面可能仍有英文残留，请按 docs/SYNC-zh-CN.md 第二节补译
 
+
+## [0.6.6] - 2026-12-16
+
+### Added
+- Check for updates from Settings, turn automatic checks on or off, choose how often SwiftDL looks, and keep a skipped version (#34).
+
+### Changed
+- Update downloads show progress and are checked against the release's SHA256 digest before the installer runs; a mismatched download is deleted, never started (#34).
+
+### Fixed
+- Extensionless direct media links (such as CDN video URLs with `Content-Type: video/mp4`) now infer their file extension and are sorted into the matching category folder instead of Other (#36).
+- Right-click → "Download with SwiftDL" on a magnet link (or an ftp:// link) now sends the link to SwiftDL instead of flashing an error (#33).
 
 ## [0.6.5] - 2026-12-05
 

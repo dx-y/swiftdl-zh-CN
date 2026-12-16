@@ -177,6 +177,7 @@ fn main() {
             commands::open_file,
             commands::open_folder,
             commands::set_settings,
+            commands::set_skipped_update_version,
             commands::open_url,
             commands::extension_dir,
             commands::open_extension_folder,

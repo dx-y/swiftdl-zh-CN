@@ -186,6 +186,13 @@
             <label class="set-row"><div class="sr-text"><b>每个下载显示独立窗口</b><span>实时进度、各连接状态与“下载完成”汇总</span></div><span class="switch"><input type="checkbox" id="set-progress-win"><i></i></span></label>
             <label class="set-row"><div class="sr-text"><b>关闭窗口后仍在托盘运行</b><span>关闭窗口后下载与浏览器接管仍会继续</span></div><span class="switch"><input type="checkbox" id="set-tray"><i></i></span></label>
           </div>
+          <h2>Updates</h2>
+          <div class="set-group">
+            <label class="set-row"><div class="sr-text"><b>Check for updates automatically</b><span>Look for a newer release when SwiftDL starts and every so often</span></div><span class="switch"><input type="checkbox" id="set-auto-check-updates"><i></i></span></label>
+            <div class="set-row col"><div class="sr-text"><b>Check interval</b><span>How often to look for a newer release</span></div>
+              <div class="seg" id="set-update-interval"><button type="button" data-v="1">Every hour</button><button type="button" data-v="6">Every 6 hours</button><button type="button" data-v="12">Every 12 hours</button><button type="button" data-v="24">Every 24 hours</button></div></div>
+            <div class="set-row"><div class="sr-text"><b>Update status</b><span id="set-update-status" class="set-update-status" role="status" aria-live="polite">Check for updates to see whether a newer release is available.</span></div><button type="button" class="btn sm" id="set-check-update">Check for updates</button></div>
+          </div>
         </section>
         <section data-panel="speed" hidden>
           <h2>速度</h2>

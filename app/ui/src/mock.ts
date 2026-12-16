@@ -19,7 +19,7 @@ declare global { interface Window { __video?: unknown } }
   let settings: Settings = {
     downloadDir: "C:\\Users\\you\\Downloads", connections: 8, maxConcurrent: 3, queues: {}, speedLimitKib: 0,
     sortIntoCategories: true, categories: defaultCategories(), askBeforeDownload: true, notifyOnComplete: true,
-    offerExtension: true, onboardingDismissed: false, showProgressWindow: true, closeToTray: true, theme: "system", seedUntil: "stop", whenDone: "nothing", startAt: 0, dailyStart: "", dailyEnd: "", proxy: "", bindAddress: "", watchClipboard: false, runAtStartup: true, extractArchives: false, debridProvider: "realdebrid", debridToken: "", uiScale: 100, videoDefault: "ask", videoSubtitles: "", videoSponsorblock: "off", videoEmbedInfo: true, apiEnabled: false, apiPort: 6800, apiSecret: "", apiLan: false,
+    offerExtension: true, onboardingDismissed: false, showProgressWindow: true, closeToTray: true, theme: "system", seedUntil: "stop", whenDone: "nothing", startAt: 0, dailyStart: "", dailyEnd: "", proxy: "", bindAddress: "", watchClipboard: false, runAtStartup: true, extractArchives: false, debridProvider: "realdebrid", debridToken: "", uiScale: 100, videoDefault: "ask", videoSubtitles: "", videoSponsorblock: "off", videoEmbedInfo: true, apiEnabled: false, apiPort: 6800, apiSecret: "", apiLan: false, autoCheckUpdates: true, updateIntervalHours: 12, skippedUpdateVersion: "",
   };
   if (VIDEO) Object.assign(settings, { downloadDir: "C:\\Users\\Harsh\\Downloads", onboardingDismissed: true });
   // A stand-in QR code: a grid with a few dark squares.
@@ -139,7 +139,7 @@ declare global { interface Window { __video?: unknown } }
 
   type Impl = { [K in keyof Commands]: (args: Commands[K][0]) => Commands[K][1] | Promise<Commands[K][1]> };
   const commands: Impl = {
-    get_state: () => ({ items: clone(), settings: { ...settings }, pending: [], version: "0.1.0 (preview)" }),
+    get_state: () => ({ items: clone(), settings: { ...settings }, pending: [], version: "0.6.5 (preview)" }),
     probe_url: async ({ url }) => {
       if (!VIDEO) await new Promise((r) => setTimeout(r, 700));
       const name = decodeURIComponent(new URL(url).pathname.split("/").filter(Boolean).pop() || "download.bin");
@@ -211,8 +211,26 @@ declare global { interface Window { __video?: unknown } }
       { url: "https://example.com/talk.mp4", name: "talk.mp4" }, { url: "https://example.com/data.zip", name: "data.zip" },
       { url: "https://example.com/about", name: "about" },
     ], open_in_browser: () => {}, add_links: ({ text }: { text: string }) => text.split(/\s+/).filter((t) => /^https?:/i.test(t)).length, show_main: () => {},
-    check_update: () => ({ version: "0.3.2", page: "https://github.com/harshsinghsv/swiftdl/releases/latest", asset: null }),
-    install_update: () => {},
+    check_update: () => {
+      if (location.search.includes("updateerr")) throw new Error("HTTP status client error (403 rate limit exceeded) for url (https://api.github.com/repos/harshsinghsv/swiftdl/releases/latest)");
+      if (location.search.includes("uptodate")) return null;
+      return { version: "0.6.6", page: "https://github.com/harshsinghsv/swiftdl/releases/latest", size: 31 * MB, canInstall: true };
+    },
+    set_skipped_update_version: ({ version }: { version: string }) => { settings = { ...settings, skippedUpdateVersion: version }; },
+    install_update: () => new Promise<void>((resolve) => {
+      let percent = 8;
+      const timer = setInterval(() => {
+        percent += 8;
+        emit("update-progress", { phase: "downloading", downloaded: Math.round(31 * MB * percent / 100), total: 31 * MB });
+        if (percent >= 80) {
+          clearInterval(timer);
+          setTimeout(() => {
+            emit("update-progress", { phase: "verifying", downloaded: 31 * MB, total: 31 * MB });
+            setTimeout(resolve, 700);
+          }, 300);
+        }
+      }, 250);
+    }),
     is_media_url: ({ url }) => /(^|\.)(youtube\.com|youtu\.be|vimeo\.com)\//.test(url.replace(/^https?:\/\//, "").replace(/^www\./, "")),
     open_new_download: () => {},
     is_torrent_url: ({ url, filename }) => /^magnet:|\.torrent($|\?)/i.test(url) || /\.torrent$/i.test(filename || ""),

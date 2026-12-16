@@ -113,6 +113,12 @@ pub struct Settings {
     pub debrid_provider: String,
     /// The service's API token. Empty = not used.
     pub debrid_token: String,
+    /// Check for updates on its own.
+    pub auto_check_updates: bool,
+    /// Hours between automatic update checks (1, 6, 12 or 24).
+    pub update_interval_hours: u32,
+    /// Version the user skipped. Empty = nothing skipped.
+    pub skipped_update_version: String,
 }
 
 impl Default for Settings {
@@ -153,6 +159,9 @@ impl Default for Settings {
             api_lan: false,
             debrid_provider: "realdebrid".into(),
             debrid_token: String::new(),
+            auto_check_updates: true,
+            update_interval_hours: 12,
+            skipped_update_version: String::new(),
         }
     }
 }
@@ -182,6 +191,12 @@ impl Settings {
             PathBuf::from(folder)
         } else {
             self.download_dir.join(folder)
+        }
+    }
+
+    pub fn tidy_update_interval(&mut self) {
+        if !matches!(self.update_interval_hours, 1 | 6 | 12 | 24) {
+            self.update_interval_hours = 12;
         }
     }
 
@@ -259,5 +274,46 @@ mod tests {
         assert!(s.queues.is_empty());
         assert_eq!(s.daily_start, "");
         assert_eq!(s.daily_end, "");
+        assert!(s.auto_check_updates);
+        assert_eq!(s.update_interval_hours, 12);
+        assert_eq!(s.skipped_update_version, "");
+    }
+
+    #[test]
+    fn update_settings_round_trip_in_camel_case() {
+        let s = Settings {
+            auto_check_updates: false,
+            update_interval_hours: 6,
+            skipped_update_version: "0.6.6".into(),
+            ..Default::default()
+        };
+        let json = serde_json::to_string(&s).unwrap();
+        assert!(json.contains(r#""autoCheckUpdates""#));
+        assert!(json.contains(r#""updateIntervalHours""#));
+        assert!(json.contains(r#""skippedUpdateVersion""#));
+        let back: Settings = serde_json::from_str(&json).unwrap();
+        assert!(!back.auto_check_updates);
+        assert_eq!(back.update_interval_hours, 6);
+        assert_eq!(back.skipped_update_version, "0.6.6");
+    }
+
+    #[test]
+    fn invalid_update_intervals_become_twelve_hours() {
+        for hours in [0, 5, 7, 999] {
+            let mut s = Settings {
+                update_interval_hours: hours,
+                ..Default::default()
+            };
+            s.tidy_update_interval();
+            assert_eq!(s.update_interval_hours, 12);
+        }
+        for hours in [1, 6, 12, 24] {
+            let mut s = Settings {
+                update_interval_hours: hours,
+                ..Default::default()
+            };
+            s.tidy_update_interval();
+            assert_eq!(s.update_interval_hours, hours);
+        }
     }
 }

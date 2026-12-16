@@ -4,7 +4,7 @@
 import "./styles.css";
 import { invoke, listen, currentWindow, $ } from "./api";
 import type { Item, Settings, IntegrationStatus, BrowserStatus, Incoming, ProbeInfo, Header, Status, Commands, UpdateInfo, PhoneLink } from "./api";
-import { icon, CATS, catOf, catLabel, parts, bytes, speed, dur, when, esc, host, segBar, defaultCategories, isAbsolute } from "./util";
+import { icon, CATS, catOf, catDir, parts, bytes, speed, dur, when, esc, host, segBar, defaultCategories, isAbsolute } from "./util";
 import type { Category } from "./util";
 
 const appWindow = currentWindow();
@@ -827,12 +827,16 @@ async function probe() {
   try {
     const info = await invoke("probe_url", { url, headers: add.headers });
     if (seq !== add.seq) return;
-    add.info = info;
-    if (!add.dirTouched) add.dir = info.dir;
+    const suggested = /\.[a-z0-9]{2,5}$/i.test(add.suggest) ? add.suggest.split(/[\\/]/).pop()! : "";
+    const name = suggested || info.filename;
+    const category = suggested ? catOf(name, settings().categories) : info.category;
+    const resolved = suggested ? { ...info, filename: name, category, dir: catDir(settings(), category) } : info;
+    add.info = resolved;
+    if (!add.dirTouched) add.dir = resolved.dir;
     // A name from the extension (e.g. the video page's title) beats a
     // generic server name like "videoplayback".
-    $("add-filename").value = /\.[a-z0-9]{2,5}$/i.test(add.suggest) ? add.suggest : info.filename;
-    $("add-tile").innerHTML = ftile(info);
+    $("add-filename").value = name;
+    $("add-tile").innerHTML = ftile(resolved);
     $("add-sub").textContent = host(url);
     $("add-file").hidden = false;
     renderChips();
@@ -1009,6 +1013,17 @@ function renderWhenDone() {
   $("set-whendone").querySelectorAll<HTMLElement>("[data-v]").forEach((b) => b.classList.toggle("on", b.dataset.v === setWhenDone));
 }
 $("set-whendone").addEventListener("click", (e) => { const b = target(e).closest<HTMLElement>("[data-v]"); if (b) { setWhenDone = b.dataset.v!; renderWhenDone(); } });
+// Automatic update checks, staged in the form until Save.
+let setUpdateInterval = 12;
+function renderUpdateInterval() {
+  const on = $("set-auto-check-updates").checked;
+  $("set-update-interval").querySelectorAll<HTMLButtonElement>("[data-v]").forEach((b) => {
+    b.classList.toggle("on", Number(b.dataset.v) === setUpdateInterval);
+    b.disabled = !on;
+  });
+}
+$("set-update-interval").addEventListener("click", (e) => { const b = target(e).closest<HTMLElement>("[data-v]"); if (b) { setUpdateInterval = Number(b.dataset.v); renderUpdateInterval(); } });
+$("set-auto-check-updates").addEventListener("change", renderUpdateInterval);
 // "02:00 开始" means the next 02:00: tonight, or tomorrow if it has passed.
 function nextTime(hhmm: string): number {
   const [h, m] = hhmm.split(":").map(Number);
@@ -1077,6 +1092,11 @@ function openSettings(tab = "general") {
   renderSponsor();
   $("set-vinfo").checked = s.videoEmbedInfo ?? true;
   renderVideoDef();
+  $("set-auto-check-updates").checked = s.autoCheckUpdates !== false;
+  setUpdateInterval = UPDATE_INTERVALS.includes(s.updateIntervalHours) ? s.updateIntervalHours : 12;
+  renderUpdateInterval();
+  $("set-check-update").disabled = checking || installBusy();
+  setUpdateStatus(checking ? "Checking…" : s.skippedUpdateVersion ? `Version ${s.skippedUpdateVersion} is skipped. Check for updates to look again.` : `You have version ${state.version}.`);
   $("set-api").checked = s.apiEnabled;
   $("set-api-port").value = String(s.apiPort || 6800);
   $("set-api-secret").value = s.apiSecret || "";
@@ -1240,6 +1260,7 @@ async function saveSettings(s: Settings) {
   await call("set_settings", { settings: s });
   // The backend tidies some values (categories), so keep its copy.
   try { state.settings = (await invoke("get_state")).settings; } catch { state.settings = s; }
+  scheduleUpdateChecks();
   render();
 }
 $("form-settings").addEventListener("submit", async (e) => {
@@ -1300,6 +1321,9 @@ $("form-settings").addEventListener("submit", async (e) => {
     startAt: setStartAt,
     dailyStart: $("set-daily-start").value,
     dailyEnd: $("set-daily-end").value,
+    autoCheckUpdates: $("set-auto-check-updates").checked,
+    updateIntervalHours: setUpdateInterval,
+    skippedUpdateVersion: settings().skippedUpdateVersion,
   });
   $("dlg-settings").close();
   toast("设置已保存", "ok");
@@ -1321,38 +1345,225 @@ function ingest(items: Item[]) {
   if (state.totalHist.length > HISTORY) state.totalHist.shift();
   render();
 }
-// Updates: check a few seconds after start, then twice a day. A dismissed
-// version stays quiet; the next one shows again.
+// Updates: checked a few seconds after start, then on the interval from
+// Settings. A skipped version stays quiet; the next one shows again.
 let update: UpdateInfo | null = null;
+// Legacy only: older builds kept the skipped version here. Migrated to
+// Settings on boot, then removed (see migrateSkippedUpdate).
 const SKIP_KEY = "swiftdl.skipUpdate";
-function renderUpdate(busy = false) {
+const UPDATE_INTERVALS = [1, 6, 12, 24];
+const updateIntervalHours = () => {
+  const h = settings().updateIntervalHours;
+  return UPDATE_INTERVALS.includes(h) ? h : 12;
+};
+// The install's phase lives here, not in renderUpdate's arguments, so a
+// periodic re-check or a re-render can never wipe an in-progress banner.
+type Phase =
+  | { kind: "idle" }
+  | { kind: "downloading"; downloaded: number; total: number | null }
+  | { kind: "verifying" }
+  | { kind: "starting" }
+  | { kind: "error"; message: string };
+let phase: Phase = { kind: "idle" };
+let checking = false;
+const installBusy = () => phase.kind !== "idle" && phase.kind !== "error";
+const notSkipped = () => update?.version !== (settings().skippedUpdateVersion || "");
+function setUpdateStatus(text: string) {
+  $("set-update-status").textContent = text;
+}
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+async function persistSkippedVersion(version: string) {
+  await invoke("set_skipped_update_version", { version });
+  if (state.settings) state.settings.skippedUpdateVersion = version;
+}
+function clearLegacySkipKey() {
+  try { localStorage.removeItem(SKIP_KEY); } catch {}
+}
+// One-time move of the old localStorage skip into Settings, before any
+// update check is scheduled. A failed write keeps the key for the next boot.
+async function migrateSkippedUpdate() {
+  let legacy = "";
+  try { legacy = localStorage.getItem(SKIP_KEY) || ""; } catch { return; }
+  if (!legacy) return;
+  if (settings().skippedUpdateVersion) { clearLegacySkipKey(); return; }
+  try {
+    await persistSkippedVersion(legacy);
+    clearLegacySkipKey();
+  } catch {}
+}
+let updateTimeout: ReturnType<typeof setTimeout> | null = null;
+let updateTimer: ReturnType<typeof setInterval> | null = null;
+let appliedCheck: { on: boolean; hours: number } | null = null;
+// Applies the saved automatic-check settings to the timers. Unchanged
+// settings leave the timers alone, so unrelated saves don't shift checks.
+function scheduleUpdateChecks() {
+  const on = settings().autoCheckUpdates !== false;
+  const hours = updateIntervalHours();
+  if (appliedCheck && appliedCheck.on === on && appliedCheck.hours === hours) return;
+  const wasOn = appliedCheck?.on ?? false;
+  if (updateTimeout) { clearTimeout(updateTimeout); updateTimeout = null; }
+  if (updateTimer) { clearInterval(updateTimer); updateTimer = null; }
+  appliedCheck = { on, hours };
+  if (!on) return;
+  // An interval-only change replaces the recurring timer without an extra
+  // check a few seconds later.
+  if (!wasOn) updateTimeout = setTimeout(() => { void checkUpdate("auto"); }, 5000);
+  updateTimer = setInterval(() => { void checkUpdate("auto"); }, hours * 3_600_000);
+}
+function renderUpdate() {
   const card = $("update");
-  let skipped = "";
-  try { skipped = localStorage.getItem(SKIP_KEY) || ""; } catch {}
-  card.hidden = !update || update.version === skipped;
+  // A busy install keeps its banner even if this version was skipped.
+  card.hidden = !update || (!installBusy() && !notSkipped());
   if (card.hidden || !update) return;
-  const install = update.asset ? (update.asset.endsWith(".exe") ? "安装并重启" : "下载") : "获取";
+  if (phase.kind !== "idle" && phase.kind !== "error") {
+    const label =
+      phase.kind === "downloading" ? "正在下载更新…"
+      : phase.kind === "verifying" ? "Checking the download…"
+      : "Installing update. SwiftDL will restart.";
+    // The live region only ever carries the phase; the ticking percent goes
+    // to its own plain span, so screen readers hear the phase, not the noise.
+    card.innerHTML = `<span class="ob-icon">${icon("download")}</span>
+      <span class="ob-text"><b>SwiftDL ${esc(update.version)} is available</b><span class="up-status" aria-live="polite">${esc(label)}</span><span class="up-percent"></span></span>
+      <span class="up-progress" role="progressbar" aria-label="Update download" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden></span>`;
+    return;
+  }
+  if (phase.kind === "error") {
+    card.innerHTML = `<span class="ob-icon">${icon("download")}</span>
+      <span class="ob-text"><b>Update failed</b><span class="up-status" aria-live="polite" title="${esc(phase.message)}">${esc(phase.message)}</span></span>
+      <span class="ob-actions"><button class="link-btn" data-notes>Open release page</button><button class="link-btn" data-install>重试</button><button class="sq-btn" data-skip title="Skip this version">${icon("x")}</button></span>
+      <span class="up-progress" hidden></span>`;
+    return;
+  }
+  const install = update.canInstall ? "安装并重启" : "获取";
   card.innerHTML = `<span class="ob-icon">${icon("download")}</span>
-    <span class="ob-text"><b>SwiftDL ${esc(update.version)} is available</b>${busy ? "正在下载更新…" : "当前版本 " + esc(state.version)}</span>
-    <span class="ob-actions">${busy ? "" : `<button class="link-btn" data-notes>What's new</button><button class="link-btn" data-install>${install}</button><button class="sq-btn" data-skip title="Skip this version">${icon("x")}</button>`}</span>`;
+    <span class="ob-text"><b>SwiftDL ${esc(update.version)} is available</b><span class="up-status">You have ${esc(state.version)}</span></span>
+    <span class="ob-actions"><button class="link-btn" data-notes>What's new</button><button class="link-btn" data-install>${install}</button><button class="sq-btn" data-skip title="Skip this version">${icon("x")}</button></span>
+    <span class="up-progress" role="progressbar" aria-label="Update download" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden></span>`;
 }
-async function checkUpdate() {
-  try { update = await invoke("check_update"); } catch { return; }
-  renderUpdate();
+function fmtMb(bytes: number) {
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
+/** The bar inside the update banner; only its value and the percent change here. */
+function renderProgress(p: { downloaded: number; total: number | null }) {
+  if (phase.kind !== "downloading") return;
+  phase.downloaded = p.downloaded;
+  if (p.total != null) phase.total = p.total;
+  const card = $("update"), bar = card.querySelector(".up-progress") as HTMLElement | null;
+  const percentEl = card.querySelector(".up-percent");
+  if (!bar) return;
+  const total = phase.total;
+  bar.hidden = total == null || total === 0;
+  if (total != null && total > 0) {
+    const percent = Math.min(100, Math.max(0, (p.downloaded / total) * 100));
+    bar.style.width = `${percent}%`;
+    bar.setAttribute("aria-valuenow", String(Math.round(percent)));
+    const of = `${fmtMb(p.downloaded)} of ${fmtMb(total)}`;
+    bar.setAttribute("aria-valuetext", of);
+    if (percentEl) percentEl.textContent = ` ${Math.round(percent)}%, ${of}`;
+  } else if (percentEl) {
+    percentEl.textContent = ` ${fmtMb(p.downloaded)}`;
+  }
+}
+async function checkUpdate(source: "auto" | "manual" | "recovery" = "auto") {
+  if (checking || installBusy()) return;
+  checking = true;
+  $("set-check-update").disabled = true;
+  setUpdateStatus("Checking…");
+  try {
+    if (source === "manual") {
+      // Looking again means the skipped version counts no more, even if
+      // this check fails or finds nothing newer.
+      try {
+        if (settings().skippedUpdateVersion) await persistSkippedVersion("");
+        clearLegacySkipKey();
+      } catch (err) {
+        setUpdateStatus(`Couldn't check for updates: ${errText(err)}`);
+        return;
+      }
+      let fresh: UpdateInfo | null;
+      try { fresh = await invoke("check_update"); } catch (err) {
+        // An install started meanwhile already owns the banner and status.
+        if (!installBusy()) setUpdateStatus(`Couldn't check for updates: ${errText(err)}`);
+        return;
+      }
+      // The install may have started while this check was in flight; its
+      // result is stale then, and must not overwrite the busy banner.
+      if (installBusy()) return;
+      if (phase.kind === "error" && fresh?.version !== update?.version) phase = { kind: "idle" };
+      update = fresh;
+      renderUpdate();
+      setUpdateStatus(fresh ? `Version ${fresh.version} is available.` : "SwiftDL is up to date.");
+      return;
+    }
+    let fresh: UpdateInfo | null;
+    try { fresh = await invoke("check_update"); } catch { return; }
+    if (installBusy()) return;
+    // Automatic checks turned off while this one was in flight: drop it.
+    if (source === "auto" && settings().autoCheckUpdates === false) return;
+    if (phase.kind === "error" && fresh?.version !== update?.version) phase = { kind: "idle" };
+    update = fresh;
+    renderUpdate();
+    if (source === "recovery") setUpdateStatus(fresh ? `Version ${fresh.version} is available.` : "SwiftDL is up to date.");
+  } finally {
+    checking = false;
+    $("set-check-update").disabled = installBusy();
+    // An automatic check doesn't own the Settings status line; put the
+    // plain summary back if it left "Checking…" behind.
+    if (source === "auto" && $("set-update-status").textContent === "Checking…") {
+      const skipped = settings().skippedUpdateVersion || "";
+      setUpdateStatus(skipped ? `Version ${skipped} is skipped. Check for updates to look again.` : `You have version ${state.version}.`);
+    }
+  }
+}
+$("set-check-update").addEventListener("click", () => { void checkUpdate("manual"); });
 $("update").addEventListener("click", async (e) => {
   const b = (e.target as HTMLElement).closest("button");
   if (!b || !update) return;
   if (b.hasAttribute("data-notes")) invoke("open_url", { url: update.page });
   else if (b.hasAttribute("data-skip")) {
-    try { localStorage.setItem(SKIP_KEY, update.version); } catch {}
-    renderUpdate();
+    // A busy install keeps its banner; only an idle or failed one can skip.
+    if (installBusy()) return;
+    try {
+      await persistSkippedVersion(update.version);
+      phase = { kind: "idle" };
+      renderUpdate();
+    } catch {
+      toast("Couldn't skip this version", "err");
+    }
   } else if (b.hasAttribute("data-install")) {
-    renderUpdate(true);
-    try { await invoke("install_update", { url: update.asset || update.page }); renderUpdate(); }
-    catch (err) { renderUpdate(); toast(`Update failed: ${err}`); }
+    // Without an in-place install the backend only opens the release page;
+    // open it here so the banner never claims to be downloading.
+    if (!update.canInstall) { invoke("open_url", { url: update.page }); return; }
+    phase = { kind: "downloading", downloaded: 0, total: update.size || null };
+    renderUpdate();
+    try {
+      await invoke("install_update", { version: update.version });
+      phase = { kind: "idle" };
+      renderUpdate();
+    } catch (err) {
+      phase = { kind: "error", message: String(err) };
+      renderUpdate();
+      // The release may have moved since the banner was shown; the error text
+      // stays up, but Retry and the banner must reflect the new release.
+      checkUpdate("recovery");
+    }
   }
 });
+// Progress for an in-place update, streamed by the installer download. Tauri
+// does not promise the event lands before the invoke reply, so a late event
+// must never light the banner up on its own: only an install in flight listens.
+listen("update-progress", (e) => {
+  const { phase: kind, downloaded, total } = e.payload;
+  if (phase.kind !== "downloading" && phase.kind !== "verifying") return;
+  if (kind === "downloading") {
+    renderProgress({ downloaded, total });
+  } else if (kind === "verifying" || kind === "starting") {
+    if (phase.kind !== kind) {
+      phase = { kind };
+      renderUpdate();
+    }
+  }
+}).catch(() => {});
 async function boot() {
   hydrate();
   const s = await invoke("get_state");
@@ -1370,11 +1581,11 @@ async function boot() {
   let tick = 0;
   setInterval(() => { if (!state.integration?.lastSeen || ++tick % 8 === 0) loadIntegration(); }, 2000);
   window.addEventListener("focus", () => loadIntegration());
-  setTimeout(checkUpdate, 5000);
-  setInterval(checkUpdate, 12 * 60 * 60 * 1000);
+  await migrateSkippedUpdate();
+  scheduleUpdateChecks();
   await listen("downloads", (e) => ingest(e.payload));
   // A one-time setting finished (when-done fired, or the queue's start time came).
-  await listen("settings", (e) => { state.settings = e.payload; if ($("dlg-settings").open) openSettings(); });
+  await listen("settings", (e) => { state.settings = e.payload; scheduleUpdateChecks(); if ($("dlg-settings").open) openSettings(); });
   await listen("incoming", () => invoke("get_state").then((s) => { state.pending.push(...s.pending); nextPending(); }));
   setInterval(() => {
     if (!state.items.some((i) => i.status === "downloading")) {

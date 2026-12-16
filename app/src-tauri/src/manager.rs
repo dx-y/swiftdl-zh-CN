@@ -199,6 +199,7 @@ impl DownloadManager {
         std::fs::create_dir_all(&data_dir)?;
         let mut settings: Settings = load_json(&data_dir.join("settings.json")).unwrap_or_default();
         settings.tidy_categories();
+        settings.tidy_update_interval();
         if settings.download_dir.as_os_str().is_empty() {
             settings.download_dir = default_download_dir;
         }
@@ -388,6 +389,7 @@ impl DownloadManager {
 
     pub fn set_settings(self: &Arc<Self>, mut settings: Settings) {
         settings.tidy_categories();
+        settings.tidy_update_interval();
         crate::media::set_proxy(&settings.proxy);
         crate::media::set_bind(&settings.bind_address);
         self.apply_limit(settings.speed_limit_kib);
@@ -405,6 +407,22 @@ impl DownloadManager {
         self.apply_autostart();
         self.save();
         self.schedule();
+    }
+
+    /// Saves the skipped update version without emitting "settings": that
+    /// event re-opens Settings in the UI and would discard unsaved form
+    /// edits while the user is in the dialog. The caller updates its local
+    /// settings state from the command path instead.
+    pub fn set_skipped_update_version(self: &Arc<Self>, version: String) {
+        {
+            let mut g = self.inner.lock().unwrap();
+            if g.settings.skipped_update_version == version {
+                return;
+            }
+            g.settings.skipped_update_version = version;
+        }
+        self.changed();
+        self.save();
     }
 
     fn apply_limit(&self, kib: u64) {
