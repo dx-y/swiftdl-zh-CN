@@ -97,6 +97,8 @@ export interface Settings {
   updateIntervalHours: number;
   /** The release the user skipped; empty = none. */
   skippedUpdateVersion: string;
+  /** How the list is ordered: "date", "name" or "size". */
+  listSortBy: "date" | "name" | "size";
 }
 
 export interface Incoming {
@@ -180,6 +182,7 @@ export interface Commands {
   check_update: [void, UpdateInfo | null];
   set_skipped_update_version: [{ version: string }, void];
   install_update: [{ version: string }, void];
+  check_files_exists: [{ ids: number[] }, number[]];
 }
 export interface Events {
   downloads: Item[];

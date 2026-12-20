@@ -31,6 +31,11 @@
       <header class="header" data-tauri-drag-region>
         <div class="h-title" data-tauri-drag-region><span class="h-icon" id="h-icon"></span><span id="h-name">全部下载</span><span class="h-count" id="h-count"></span></div>
         <div class="h-actions">
+          <div class="seg sort-seg" id="sort-list" role="group" aria-label="Sort downloads">
+            <button type="button" data-v="name">Name</button>
+            <button type="button" data-v="date" class="on">Date</button>
+            <button type="button" data-v="size">大小</button>
+          </div>
           <button class="ghost-btn" id="btn-pause-all"><i data-icon="pause"></i>全部暂停</button>
           <button class="ghost-btn" id="btn-resume-all"><i data-icon="play"></i>全部继续</button>
           <button class="search-btn" id="btn-search"><i data-icon="search"></i><span>搜索</span><kbd>Ctrl K</kbd></button>

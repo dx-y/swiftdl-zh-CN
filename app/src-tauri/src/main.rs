@@ -174,6 +174,7 @@ fn main() {
             commands::resume,
             commands::restart,
             commands::remove,
+            commands::check_files_exists,
             commands::open_file,
             commands::open_folder,
             commands::set_settings,

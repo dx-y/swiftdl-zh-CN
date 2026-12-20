@@ -6,12 +6,22 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.6.6-zh.1] - 2026-12-16
-本版为简体中文汉化版，基于上游 v0.6.6（MIT，非官方 fork）。
+## [0.6.7-zh.1] - 2026-12-20
+本版为简体中文汉化版，基于上游 v0.6.7（MIT，非官方 fork）。
 
 - 由 upstream-watch 自动重放 tools/apply-zh.py 的既有文案映射
 - 上游本版新增界面可能仍有英文残留，请按 docs/SYNC-zh-CN.md 第二节补译
 
+
+## [0.6.7] - 2026-12-19
+
+### Added
+- Downloaded files show a Missing file tag when the file has been moved or deleted from the save location (#39).
+- Sort the download list by name, date or file size and keep the new order after restarting (#40).
+
+### Fixed
+- Fall back to a plain GET when a server rejects the `Range: bytes=0-0` probe (e.g. HTTP 416) and keep Start download usable with unknown size (#38).
+- Automatically update `yt-dlp`, clear its cache, and retry once when a video download hits HTTP 403 Forbidden.
 
 ## [0.6.6] - 2026-12-16
 

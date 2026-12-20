@@ -101,8 +101,18 @@ async function confirmView(token: number) {
     $("c-size").innerHTML = `<span>${info.size != null ? bytes(info.size) : "大小未知"}</span><span class="muted">${info.resumable ? `Resumable · up to ${settings.connections} connections` : "不支持续传 · 单连接"}</span>`;
     $("c-start").disabled = false;
   } catch (e) {
-    $("c-name").value = inc.filename || "download";
-    $("c-size").innerHTML = `<span class="err">Couldn't reach the file: ${esc(String(e))}</span>`;
+    let fallback = (inc.filename || "").split(/[\\/]/).pop() || "";
+    if (!fallback) {
+      try { fallback = decodeURIComponent(new URL(inc.url).pathname.split("/").filter(Boolean).pop() || ""); } catch {}
+    }
+    fallback = fallback || "download";
+    $("c-name").value = fallback;
+    const category = catOf(fallback, settings.categories);
+    $("c-cat").value = category;
+    $("c-tile").innerHTML = glyph(category, fallback);
+    setDir(dirFor(category));
+    $("c-size").innerHTML = `<span>大小未知</span><span class="err">Couldn't check the file: ${esc(String(e))}</span>`;
+    $("c-start").disabled = false;
   }
   styledSelect($("c-cat") as HTMLSelectElement);
   $("c-cat").onchange = () => { $("c-tile").innerHTML = glyph($("c-cat").value, $("c-name").value); if (!dirTouched) setDir(dirFor($("c-cat").value)); };

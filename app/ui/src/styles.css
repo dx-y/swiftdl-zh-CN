@@ -201,6 +201,7 @@ kbd {
 .r-main { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .r-name { font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .r-ext { flex: none; height: 18px; padding: 0 5px; border-radius: 4px; display: inline-flex; align-items: center; font-size: 10.5px; font-weight: 600; color: var(--muted); box-shadow: inset 0 0 0 1px var(--border-2); letter-spacing: .02em; }
+.r-missing { flex: none; display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 4px; background: color-mix(in srgb, var(--red) 14%, var(--panel)); color: var(--red); font-size: 11px; font-weight: 600; line-height: 1; }
 .r-err { color: var(--red); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .r-meta { display: flex; align-items: center; gap: 18px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .r-meta .m-speed { color: var(--text-2); font-weight: 550; min-width: 72px; text-align: right; }
@@ -465,6 +466,8 @@ code { font: 11.5px ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospac
 .seg button { flex: 1; height: 28px; border-radius: 6px; font-size: 12.5px; font-weight: 500; color: var(--muted); white-space: nowrap; }
 .seg button:hover { color: var(--text); }
 .theme-seg { width: 240px; flex: none; }
+.sort-seg { flex: none; }
+.sort-seg button { flex: none; padding: 0 7px; }
 .seg button.on { background: var(--panel); color: var(--text); box-shadow: 0 0 0 1px var(--border), 0 1px 2px rgba(0, 0, 0, .08); }
 :root[data-theme="dark"] .seg button.on { background: var(--active); box-shadow: 0 0 0 1px var(--border); }
 .seg button:disabled { color: var(--muted); opacity: .55; cursor: default; }

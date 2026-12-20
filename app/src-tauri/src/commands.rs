@@ -140,8 +140,16 @@ pub fn remove(m: Mgr, ids: Vec<u64>, delete_files: bool) {
 }
 
 #[tauri::command]
+pub fn check_files_exists(m: Mgr, ids: Vec<u64>) -> Vec<u64> {
+    m.files_exists(&ids)
+}
+
+#[tauri::command]
 pub fn open_file(m: Mgr, id: u64) -> Result<(), String> {
     let item = m.item(id).ok_or("not found")?;
+    if !item.path.exists() {
+        return Err("file not found at the saved location".into());
+    }
     m.app_handle().opener().open_path(item.path.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
 }
 
