@@ -5,11 +5,9 @@
 
 import "./styles.css";
 import "./download.css";
-import { invoke, listen, currentWindow, LogicalSize, $ } from "./api";
+import { invoke, listen, currentWindow, logicalSize, $ } from "./api";
 import type { Item, Incoming, Header, MediaInfo, TorrentInfo, AddRequest, ProbeInfo, Settings, Quality } from "./api";
 import { icon, CATS, catOf, catDir, catLabel, bytes, speed, dur, when, esc, host, catInfo, segBar } from "./util";
-
-const win = currentWindow();
 
 const glyph = (cat: string, _name = "") => `<span class="glyph">${icon(catInfo(cat).icon)}</span>`;
 // Download windows show the full date for anything older than an hour.
@@ -21,21 +19,27 @@ const whenFull = (ms: number | null) => {
 const view = $("view");
 
 // The window grows and shrinks to fit what it shows.
+let lastMeasuredHeight = 0;
 const fit = () => {
-  if (!win || !LogicalSize) return;
-  // The card plus the 16px transparent margin on each side (for its shadow).
-  const root = $("root");
-  const h = Math.ceil(Math.max(root.getBoundingClientRect().height, root.scrollHeight)) + 32;
-  // A resize that fails (or lands before the layout settles) must not leave the buttons cut off.
-  Promise.resolve(win.setSize(new LogicalSize(552, Math.min(780, h)))).catch(() => setTimeout(fit, 400));
+  const win = currentWindow(), Size = logicalSize();
+  if (!win || !Size) return;
+  const bar = document.querySelector<HTMLElement>(".w-bar");
+  const measured = Math.ceil(view.scrollHeight + (bar?.offsetHeight || 0) + 32);
+  if (measured === lastMeasuredHeight) return;
+  lastMeasuredHeight = measured;
+  const available = typeof screen?.availHeight === "number" && screen.availHeight > 0 ? screen.availHeight - 32 : 780;
+  const height = Math.min(780, Math.max(240, available), measured);
+  Promise.resolve(win.setSize(new Size(552, height))).catch(() => { lastMeasuredHeight = 0; setTimeout(fit, 400); });
 };
-new ResizeObserver(fit).observe($("root"));
+const resizeObserver = new ResizeObserver(fit);
+resizeObserver.observe($("root"));
+resizeObserver.observe(view);
 // Again once the page and fonts have settled; some screens report their size late.
 window.addEventListener("load", () => [100, 400, 1200].forEach((t) => setTimeout(fit, t)));
-const setTitle = (t: string) => { $("w-title").textContent = t; document.title = t; win?.setTitle(t); };
+const setTitle = (t: string) => { $("w-title").textContent = t; document.title = t; currentWindow()?.setTitle(t); };
 
-$("w-min").onclick = () => win?.minimize();
-$("w-close").onclick = () => (win ? win.close() : window.close());
+$("w-min").onclick = () => currentWindow()?.minimize();
+$("w-close").onclick = () => (currentWindow() ? currentWindow()!.close() : window.close());
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("w-close").click(); });
 document.addEventListener("contextmenu", (e) => { if (!(e.target as HTMLElement & HTMLInputElement).closest<HTMLElement>("input")) e.preventDefault(); });
 
@@ -58,7 +62,7 @@ async function addDownload(req: AddRequest): Promise<number | null> {
 async function confirmView(token: number) {
   setTitle("新建下载");
   const inc = await invoke("confirm_info", { token });
-  if (!inc) { view.innerHTML = `<p class="muted">该下载已不可用。</p>`; return; }
+  if (!inc) { view.innerHTML = `<p class="muted">该下载已不可用。</p>`; fit(); return; }
   const { settings } = await invoke("get_state");
   const headers: Header[] = [];
   if (inc.cookies) headers.push(["Cookie", inc.cookies]);
@@ -85,9 +89,10 @@ async function confirmView(token: number) {
       <button class="btn" id="c-cancel">取消</button>
       <button class="btn primary" id="c-start" disabled>Start download</button>
     </div>`;
+  fit();
   const setDir = (d: string) => { dir = d; $("c-dir").textContent = d; $("c-dir").title = d; };
   setDir(dir);
-  $("c-start").focus();
+  $("c-start").focus({ preventScroll: true });
 
   try {
     info = await invoke("probe_url", { url: inc.url, headers });
@@ -99,6 +104,7 @@ async function confirmView(token: number) {
     $("c-tile").innerHTML = glyph(category, name);
     setDir(suggested ? dirFor(category) : info.dir);
     $("c-size").innerHTML = `<span>${info.size != null ? bytes(info.size) : "大小未知"}</span><span class="muted">${info.resumable ? `Resumable · up to ${settings.connections} connections` : "不支持续传 · 单连接"}</span>`;
+    fit();
     $("c-start").disabled = false;
   } catch (e) {
     let fallback = (inc.filename || "").split(/[\\/]/).pop() || "";
@@ -124,10 +130,10 @@ async function confirmView(token: number) {
     const filename = $("c-name").value.trim();
     if (!filename) return;
     const sum = $("c-sum").value.trim().toLowerCase();
-    if (sum && !/^[a-f0-9]{64}$/.test(sum)) { $("c-sum").classList.add("bad"); $("c-sum").title = "SHA-256 为 64 位字母与数字"; $("c-sum").focus(); return; }
+    if (sum && !/^[a-f0-9]{64}$/.test(sum)) { $("c-sum").classList.add("bad"); $("c-sum").title = "SHA-256 为 64 位字母与数字"; $("c-sum").focus({ preventScroll: true }); return; }
     const mirrors = $("c-mirrors").value.split(/[\s,]+/).filter(Boolean);
-    if (mirrors.some((m) => !/^https?:\/\/\S+$/i.test(m))) { $("c-mirrors").classList.add("bad"); $("c-mirrors").title = "镜像地址为 http(s) 链接，用空格或逗号分隔"; $("c-mirrors").focus(); return; }
-    const id = await addDownload({ url: inc.url, filename, dir, headers, start, window: win?.label, checksum: sum || null, mirrors });
+    if (mirrors.some((m) => !/^https?:\/\/\S+$/i.test(m))) { $("c-mirrors").classList.add("bad"); $("c-mirrors").title = "镜像地址为 http(s) 链接，用空格或逗号分隔"; $("c-mirrors").focus({ preventScroll: true }); return; }
+    const id = await addDownload({ url: inc.url, filename, dir, headers, start, window: currentWindow()?.label, checksum: sum || null, mirrors });
     if (id == null) return;
     invoke("forget_confirm", { token });
     if (!start) { $("w-close").click(); return; }
@@ -143,6 +149,12 @@ async function confirmView(token: number) {
 // These go through yt-dlp: the page is probed for its qualities, and the
 // chosen one becomes the download's format.
 const safeName = (s: string) => s.replace(/[<>:"/\\|?*\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().replace(/[. ]+$/, "").slice(0, 150) || "video";
+// The whole file name. Only the title is shortened, never the extension: ffmpeg
+// picks the output format from it, so a name cut mid-extension can't be joined (#44).
+const safeFileName = (s: string, ext: string) => {
+  const [, stem, own] = s.trim().match(/^(.*)\.([a-z0-9]{2,4})$/i) || [null, s, ext];
+  return `${safeName(stem!)}.${own}`;
+};
 async function mediaView(token: number, inc: Incoming, settings: Settings, headers: Header[]) {
   let dir = settings.downloadDir, dirTouched = false, info: MediaInfo | null = null;
   const dirFor = (cat: string) => catDir(settings, cat);
@@ -159,6 +171,7 @@ async function mediaView(token: number, inc: Incoming, settings: Settings, heade
       <button class="btn" id="c-cancel">取消</button>
       <button class="btn primary" id="c-start" disabled>Start download</button>
     </div>`;
+  fit();
   const setDir = (d: string) => { dir = d; $("c-dir").textContent = d; $("c-dir").title = d; };
   setDir(dirFor("Video"));
   // Say what is actually happening, with the seconds so far: fetching the
@@ -201,7 +214,7 @@ async function mediaView(token: number, inc: Incoming, settings: Settings, heade
     styledSelect($("c-qs") as HTMLSelectElement);
     applyQuality();
     $("c-start").disabled = $("c-later").disabled = false;
-    $("c-start").focus();
+    $("c-start").focus({ preventScroll: true });
   } catch (e) {
     $("c-name").value = "";
     $("c-q").innerHTML = `<span class="err">${esc(String(e))}</span>`;
@@ -211,10 +224,10 @@ async function mediaView(token: number, inc: Incoming, settings: Settings, heade
   $("c-browse").onclick = async () => { const d = await invoke("pick_folder", { start: dir }); if (d) { setDir(d); dirTouched = true; } };
   $("c-cancel").onclick = () => { invoke("forget_confirm", { token }); $("w-close").click(); };
   const add = async (start: boolean) => {
-    const filename = safeName($("c-name").value);
-    if (!filename || !info) return;
+    if (!info) return;
     const q = quality();
-    const id = await addDownload({ url: inc.url, filename, dir, headers, start, window: win?.label, format: q.format, size: q.size ?? null });
+    const filename = safeFileName($("c-name").value, q.ext);
+    const id = await addDownload({ url: inc.url, filename, dir, headers, start, window: currentWindow()?.label, format: q.format, size: q.size ?? null });
     if (id == null) return;
     invoke("forget_confirm", { token });
     if (!start) { $("w-close").click(); return; }
@@ -244,6 +257,7 @@ async function torrentView(token: number, inc: Incoming, settings: Settings, hea
       <button class="btn" id="c-cancel">取消</button>
       <button class="btn primary" id="c-start" disabled>Start download</button>
     </div>`;
+  fit();
   const setDir = (d: string) => { dir = d; $("c-dir").textContent = d; $("c-dir").title = d; };
   setDir(dir);
   const chosen = (): number[] => [...view.querySelectorAll<HTMLInputElement>(".t-file input[data-i]:checked")].map((c) => Number(c.dataset.i));
@@ -264,7 +278,8 @@ async function torrentView(token: number, inc: Incoming, settings: Settings, hea
       update();
     });
     update();
-    $("c-start").focus();
+    fit();
+    $("c-start").focus({ preventScroll: true });
   } catch (e) {
     $("t-files").innerHTML = `<div class="t-wait"><span class="err">${esc(String(e))}</span></div>`;
   }
@@ -276,7 +291,7 @@ async function torrentView(token: number, inc: Incoming, settings: Settings, hea
     if (!sel.length) return;
     const files = sel.length === info.files.length ? [] : sel;
     const size = sel.reduce((a, i) => a + info!.files[i].size, 0);
-    const id = await addDownload({ url: inc.url, filename: info.name, dir, headers, start, window: win?.label, size, torrentFiles: files });
+    const id = await addDownload({ url: inc.url, filename: info.name, dir, headers, start, window: currentWindow()?.label, size, torrentFiles: files });
     if (id == null) return;
     invoke("forget_confirm", { token });
     if (!start) { $("w-close").click(); return; }
@@ -336,6 +351,7 @@ function render() {
         ${!media && (state === "run" || state === "paused") ? `<button class="ghost-btn" data-a="details">${icon(showDetails ? "chevUp" : "chevDown")}${showDetails ? "隐藏详情" : "显示详情"}</button>` : ""}
         <span class="grow"></span>${buttons}
       </div>`;
+    fit();
   }
 
   const dir = it.path.replace(/[\\/][^\\/]*$/, "");

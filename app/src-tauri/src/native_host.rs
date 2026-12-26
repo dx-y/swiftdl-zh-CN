@@ -64,11 +64,11 @@ fn handle(msg: &[u8]) -> Value {
             // reaches an app running as administrator, which handing the
             // download to a new process can't (#16).
             None if via_local_api(&v) => json!({ "ok": true }),
-            None => reply(launch_app(&["--add", &URL_SAFE_NO_PAD.encode(msg)])),
+            None => reply(hand_off("--add-file", msg)),
         },
         Some("show") => reply(launch_app(&[])),
         // The quality menu opened on a video: start looking it up now.
-        Some("prepare") if v["url"].is_string() => reply(launch_app(&["--prepare", &URL_SAFE_NO_PAD.encode(msg)])),
+        Some("prepare") if v["url"].is_string() => reply(hand_off("--prepare-file", msg)),
         _ => json!({ "ok": false, "error": "unknown message" }),
     }
 }
@@ -318,18 +318,107 @@ mod process_tree {
     }
 }
 
-/// Pulls the `--prepare <payload>` the host passed on, if any.
+/// Hands a download to the app through a file in the data folder, passing
+/// only its path on the command line. The message itself (cookies included)
+/// used to ride in the argument, base64-encoded, but a single argument is
+/// capped at 128 KiB on Linux: a site with large cookies, YouTube included,
+/// made the launch fail with "Argument list too long" (#42). The file also
+/// survives the single-instance hand-off, which forwards arguments only.
+fn hand_off(flag: &str, msg: &[u8]) -> io::Result<()> {
+    let path = write_handoff(&handoff_dir(), msg)?;
+    let result = launch_app(&[flag, &path.to_string_lossy()]);
+    if result.is_err() {
+        let _ = std::fs::remove_file(&path);
+    }
+    result
+}
+
+fn handoff_dir() -> std::path::PathBuf {
+    crate::browser::data_dir().join("handoff")
+}
+
+fn write_handoff(dir: &std::path::Path, msg: &[u8]) -> io::Result<std::path::PathBuf> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    std::fs::create_dir_all(dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        // The message carries the site's cookies: keep the folder and the
+        // file readable by this user only.
+        let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+    }
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let path = dir.join(format!("{}-{stamp}-{}.json", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+    let mut file = std::fs::File::create(&path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = file.set_permissions(std::fs::Permissions::from_mode(0o600));
+    }
+    file.write_all(msg)?;
+    Ok(path)
+}
+
+/// Reads a hand-off file the host wrote and deletes it. Only files directly
+/// inside the hand-off folder are accepted, so an argument can never point
+/// the app at (or delete) some other file.
+fn read_handoff(dir: &std::path::Path, path: &std::path::Path) -> Option<Vec<u8>> {
+    let dir = dir.canonicalize().ok()?;
+    let path = path.canonicalize().ok()?;
+    if path.parent() != Some(dir.as_path()) {
+        return None;
+    }
+    let raw = std::fs::read(&path).ok()?;
+    let _ = std::fs::remove_file(&path);
+    Some(raw)
+}
+
+/// Pulls the download the host passed on with `--prepare-file <path>`
+/// (or the older `--prepare <payload>`), if any.
 pub fn parse_prepare_arg(args: &[String]) -> Option<crate::manager::Incoming> {
-    let i = args.iter().position(|a| a == "--prepare")?;
+    parse_handoff_arg(args, "--prepare-file", "--prepare")
+}
+
+/// Pulls the download the host passed on with `--add-file <path>`
+/// (or the older `--add <payload>`), if any.
+pub fn parse_add_arg(args: &[String]) -> Option<crate::manager::Incoming> {
+    parse_handoff_arg(args, "--add-file", "--add")
+}
+
+fn parse_handoff_arg(args: &[String], file_flag: &str, payload_flag: &str) -> Option<crate::manager::Incoming> {
+    if let Some(i) = args.iter().position(|a| a == file_flag) {
+        let raw = read_handoff(&handoff_dir(), std::path::Path::new(args.get(i + 1)?))?;
+        return serde_json::from_slice(&raw).ok();
+    }
+    let i = args.iter().position(|a| a == payload_flag)?;
     let raw = URL_SAFE_NO_PAD.decode(args.get(i + 1)?).ok()?;
     serde_json::from_slice(&raw).ok()
 }
 
-/// Pulls the `--add <payload>` the host passed on, if any.
-pub fn parse_add_arg(args: &[String]) -> Option<crate::manager::Incoming> {
-    let i = args.iter().position(|a| a == "--add")?;
-    let raw = URL_SAFE_NO_PAD.decode(args.get(i + 1)?).ok()?;
-    serde_json::from_slice(&raw).ok()
+#[cfg(test)]
+mod handoff_tests {
+    use super::{read_handoff, write_handoff};
+
+    #[test]
+    fn a_large_message_round_trips_through_the_handoff_file() {
+        let dir = std::env::temp_dir().join(format!("swiftdl-handoff-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // Bigger than Linux's 128 KiB cap on a single argument, even before
+        // base64: this is the size that used to fail with os error 7.
+        let msg = serde_json::json!({ "type": "download", "url": "https://www.youtube.com/watch?v=abc", "cookies": "x".repeat(200 * 1024) });
+        let path = write_handoff(&dir, msg.to_string().as_bytes()).unwrap();
+        let raw = read_handoff(&dir, &path).unwrap();
+        assert_eq!(serde_json::from_slice::<serde_json::Value>(&raw).unwrap(), msg);
+        assert!(!path.exists(), "the file is deleted once read");
+        // A path outside the hand-off folder is neither read nor deleted.
+        let outside = std::env::temp_dir().join(format!("swiftdl-handoff-outside-{}.json", std::process::id()));
+        std::fs::write(&outside, b"{}").unwrap();
+        assert_eq!(read_handoff(&dir, &outside), None);
+        assert!(outside.exists());
+        let _ = std::fs::remove_file(&outside);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 #[cfg(test)]

@@ -62,6 +62,7 @@ const state: State = {
 };
 const missingIds = new Set<number>();
 let missingFetchTimer: number | null = null;
+let selecting = false;
 
 const settings = (): Settings => state.settings as Settings;
 interface View { name: string; icon: string; test: (i: Item) => boolean }
@@ -243,6 +244,19 @@ function renderHeader(list: Item[]) {
   $("h-count").textContent = list.length ? String(list.length) : "";
   $("btn-pause-all").hidden = !list.some(isActive);
   $("btn-resume-all").hidden = !list.some((i) => i.status === "paused" || i.status === "error");
+  $("btn-select").hidden = !list.length;
+  $("btn-select").textContent = selecting ? "完成" : "Select";
+  const showBulk = selecting || state.picked.size > 1;
+  $("bulk-bar").hidden = !showBulk || !list.length;
+  if (showBulk && list.length) {
+    const pickedItems = list.filter((i) => state.picked.has(i.id));
+    const n = pickedItems.length;
+    $("bulk-count").textContent = `${n} selected`;
+    $("bulk-all").textContent = list.length && n === list.length ? "全不选" : "全选";
+    $("bulk-pause").disabled = !pickedItems.some(isActive);
+    $("bulk-resume").disabled = !pickedItems.some((i) => i.status === "paused" || i.status === "error");
+    $("bulk-delete").disabled = !n;
+  }
   const sortEl = document.getElementById("sort-list") as HTMLElement | null;
   if (sortEl) {
     const cur = settings()?.listSortBy || "date";
@@ -279,7 +293,7 @@ function meta(it: Item) {
 }
 function updateRow(el: RowEl, it: Item) {
   el.classList.toggle("sel", state.selected === it.id || state.picked.has(it.id));
-  set(el, 0, statusIcon(it));
+  set(el, 0, selecting ? `<input type="checkbox" class="r-check" aria-label="Select ${esc(it.filename)}"${state.picked.has(it.id) ? " checked" : ""}>` : statusIcon(it));
   const e = ext(it.filename);
   set(el, 1, `<span class="r-name" title="${esc(it.filename)}">${esc(it.filename.replace(/\.[^.]+$/, "") || it.filename)}</span>${e ? `<span class="r-ext">${e}</span>` : ""}${it.status === "completed" && missingIds.has(it.id) ? `<span class="r-missing">Missing file</span>` : ""}${it.status === "error" ? `<span class="r-err">${esc(it.error || "Failed")}</span>` : ""}`);
   set(el, 2, meta(it));
@@ -538,8 +552,10 @@ function askDelete(it: Item | null | undefined) {
   };
   dlg.showModal();
 }
-// The downloads marked with Ctrl/Shift+click, or just the selected one.
+// The downloads an action applies to. While picking several, exactly the ticked
+// ones on screen (what the bar counts); otherwise the selected one.
 const chosen = (): Item[] => {
+  if (selecting || state.picked.size > 1) return visible().filter((i) => state.picked.has(i.id));
   const ids = new Set(state.picked);
   if (state.selected != null) ids.add(state.selected);
   return state.items.filter((i) => ids.has(i.id));
@@ -656,6 +672,12 @@ $("rows").addEventListener("click", async (e) => {
 $("rows").addEventListener("mousedown", (e) => {
   const r = target(e).closest<HTMLElement>(".row"), it = r ? byId(Number(r.dataset.id)) : undefined;
   if (!it || e.button !== 0) return;
+  if (selecting) {
+    e.preventDefault();
+    if (state.picked.has(it.id)) state.picked.delete(it.id); else state.picked.add(it.id);
+    render();
+    return;
+  }
   if (e.detail === 2) { if (it.status === "completed") act("open", it); else toggle(it); return; }
   // Ctrl/Cmd+click adds or removes one; Shift+click takes everything in between.
   if (e.ctrlKey || e.metaKey) {
@@ -673,7 +695,7 @@ $("rows").addEventListener("mousedown", (e) => {
   select(it.id, false);
 });
 $("rows").addEventListener("contextmenu", (e) => { const r = target(e).closest<HTMLElement>(".row"); const it = r ? byId(Number(r.dataset.id)) : undefined; if (it && state.picked.size > 1 && state.picked.has(it.id)) { e.preventDefault(); manyMenu(chosen(), e.clientX, e.clientY); } else if (it) { e.preventDefault(); itemMenu(it, e.clientX, e.clientY); } });
-$("list").addEventListener("mousedown", (e) => { if (!target(e).closest<HTMLElement>(".row") && !target(e).closest<HTMLElement>(".ghead") && !target(e).closest<HTMLElement>(".empty") && state.selected != null) { state.selected = null; render(); } });
+$("list").addEventListener("mousedown", (e) => { if (!target(e).closest<HTMLElement>(".row") && !target(e).closest<HTMLElement>(".ghead") && !target(e).closest<HTMLElement>(".empty") && !target(e).closest<HTMLElement>("#bulk-bar") && state.selected != null) { state.selected = null; render(); } });
 $("inspector").addEventListener("change", async (e) => {
   const input = target(e) as HTMLSelectElement;
   const it = byId(state.selected);
@@ -694,6 +716,13 @@ $("nav").addEventListener("click", (e) => {
 });
 $("btn-pause-all").onclick = () => pause(visible().filter(isActive).map((i) => i.id));
 $("btn-resume-all").onclick = () => resume(visible().filter((i: Item) => i.status === "paused" || i.status === "error").map((i) => i.id));
+const exitSelect = () => { selecting = false; state.picked.clear(); render(); };
+$("btn-select").onclick = () => { if (selecting) exitSelect(); else { selecting = true; if (state.selected != null) state.picked.add(state.selected); render(); } };
+$("bulk-done").onclick = exitSelect;
+$("bulk-all").onclick = () => { const ids = orderIds(); const all = ids.length && ids.every((id) => state.picked.has(id)); state.picked = all ? new Set() : new Set(ids); render(); };
+$("bulk-pause").onclick = () => pause(chosen().filter(isActive).map((i) => i.id));
+$("bulk-resume").onclick = () => resume(chosen().filter((i) => i.status === "paused" || i.status === "error").map((i) => i.id));
+$("bulk-delete").onclick = () => { const items = chosen(); if (items.length) askDeleteMany(items); };
 document.getElementById("sort-list")?.addEventListener("click", (e) => {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-v]");
   if (!b?.dataset.v) return;
@@ -736,18 +765,52 @@ document.addEventListener("keydown", (e) => {
   else if (k === "ArrowUp" || k === "k") { e.preventDefault(); move(-1); }
   else if (k === " ") { e.preventDefault(); toggle(it); }
   else if (k === "Enter" && it) { e.preventDefault(); if (it.status === "completed") act("open", it); else toggle(it); }
-  else if ((k === "Delete" || k === "Backspace") && (it || state.picked.size)) { e.preventDefault(); askDeleteMany(chosen()); }
+  else if ((k === "Delete" || k === "Backspace") && (it || state.picked.size)) { e.preventDefault(); const items = chosen(); if (items.length) askDeleteMany(items); }
   else if (k === "o" && it) act("folder", it);
   else if (k === "c" && it) act("copy", it);
   else if (k === "n") openComposer();
   else if (k === "/") { e.preventDefault(); openPalette(); }
-  else if (k === "Escape") { state.selected = null; state.picked.clear(); render(); }
+  else if (k === "Escape") { selecting = false; state.selected = null; state.picked.clear(); render(); }
 });
 
 const firstUrl = (t: string | null | undefined) => (t || "").split(/\s+/).find((s) => /^(https?:\/\/|magnet:\?)\S+$/i.test(s));
+function expandPastedLinks(text: string): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const push = (u: string) => { if (!seen.has(u)) { seen.add(u); out.push(u); } };
+  for (const raw of (text || "").split(/\s+/)) {
+    const token = raw.trim();
+    if (!/^(https?:\/\/|ftp:\/\/|magnet:\?)\S+/i.test(token)) continue;
+    // Brackets in a magnet link are part of its name, not a pattern.
+    const m = /^magnet:/i.test(token) ? null : token.match(/\[(\d+)-(\d+)\]/);
+    if (m) {
+      const a = Number(m[1]), b = Number(m[2]), width = m[1].length;
+      if (Number.isFinite(a) && Number.isFinite(b) && b >= a && b - a < 500) {
+        for (let i = a; i <= b; i++) push(token.replace(m[0], String(i).padStart(width, "0")));
+        continue;
+      }
+    }
+    push(token);
+  }
+  return out;
+}
+function urlDisplayName(url: string): string {
+  try {
+    const seg = decodeURIComponent(new URL(url).pathname.split("/").filter(Boolean).pop() || "");
+    if (seg) return seg;
+  } catch {}
+  return url;
+}
 document.addEventListener("paste", (e) => {
   if (document.querySelector("dialog[open]") || target(e).closest?.("input, textarea, select")) return;
-  const url = firstUrl(e.clipboardData?.getData("text"));
+  const text = e.clipboardData?.getData("text") || "";
+  const many = expandPastedLinks(text);
+  if (many.length > 1 || (many.length === 1 && /\[\d+-\d+\]/.test(text))) {
+    e.preventDefault();
+    openLinkReview(many);
+    return;
+  }
+  const url = firstUrl(text);
   if (url) openComposer({ url });
 });
 let drag = 0;
@@ -1027,16 +1090,29 @@ $("grab-go").onclick = async () => {
   toast(`Adding ${n} download${n === 1 ? "" : "s"}`, "dl");
 };
 
-// Several links, or a [01-50] pattern: add them all at once.
-$("add-url").addEventListener("paste", async (e) => {
+function openLinkReview(urls: string[]) {
+  if ($("dlg-add").open) $("dlg-add").close();
+  grabRequest++;
+  $("grab-url").value = "";
+  $("grab-filter").value = "";
+  grab.all = urls.map((url) => ({ url, name: urlDisplayName(url) }));
+  grab.picked = new Set(urls);
+  grab.cat = "All";
+  grab.q = "";
+  $("grab-state").textContent = `${urls.length} link${urls.length === 1 ? "" : "s"} ready to review`;
+  renderGrab();
+  if (!$("dlg-grab").open) $("dlg-grab").showModal();
+  $("grab-filter").focus();
+}
+
+// Several links, or a [01-50] pattern: review them first before downloading.
+$("add-url").addEventListener("paste", (e) => {
   const text = e.clipboardData?.getData("text") || "";
   if (!/\s/.test(text.trim()) && !/\[\d+-\d+\]/.test(text)) return;
   e.preventDefault();
-  const n = await invoke("add_links", { text }).catch(() => 0);
-  if (!n) return toast("粘贴内容中未找到链接", "err");
-  $("dlg-add").close();
-  if (state.view !== "all" && state.view !== "active") state.view = "all";
-  toast(`Adding ${n} download${n === 1 ? "" : "s"}`, "dl");
+  const urls = expandPastedLinks(text);
+  if (!urls.length) return toast("粘贴内容中未找到链接", "err");
+  openLinkReview(urls);
 });
 $("add-url").addEventListener("input", () => { clearTimeout(add.timer); add.timer = window.setTimeout(probe, 400); });
 $("add-chips").addEventListener("click", async (e) => {
@@ -1339,7 +1415,7 @@ async function showAi(enable = false) {
 }
 $("set-ai").onclick = () => showAi();
 $("set-browse").onclick = async () => { const d = await call("pick_folder", { start: setDir || null }); if (d) { setDir = d; $("set-dir").textContent = d; } };
-$("set-cancel").onclick = () => { restoreTheme(); $("dlg-settings").close(); };
+$("set-cancel").onclick = $("set-x").onclick = () => { restoreTheme(); $("dlg-settings").close(); };
 async function saveSettings(s: Settings) {
   await call("set_settings", { settings: s });
   // The backend tidies some values (categories), so keep its copy.

@@ -36,9 +36,10 @@
             <button type="button" data-v="date" class="on">Date</button>
             <button type="button" data-v="size">大小</button>
           </div>
-          <button class="ghost-btn" id="btn-pause-all"><i data-icon="pause"></i>全部暂停</button>
-          <button class="ghost-btn" id="btn-resume-all"><i data-icon="play"></i>全部继续</button>
-          <button class="search-btn" id="btn-search"><i data-icon="search"></i><span>搜索</span><kbd>Ctrl K</kbd></button>
+          <button class="ghost-btn" id="btn-pause-all" title="全部暂停" aria-label="全部暂停"><i data-icon="pause"></i><span>全部暂停</span></button>
+          <button class="ghost-btn" id="btn-resume-all" title="全部继续" aria-label="全部继续"><i data-icon="play"></i><span>全部继续</span></button>
+          <button class="ghost-btn" id="btn-select" title="Select multiple downloads">Select</button>
+          <button class="search-btn" id="btn-search" title="Search (Ctrl K)" aria-label="搜索"><i data-icon="search"></i><span>搜索</span><kbd>Ctrl K</kbd></button>
           <span class="win-ctrls" id="win-ctrls">
             <button id="w-min" title="最小化"><svg viewBox="0 0 10 10"><path d="M1 5h8" /></svg></button>
             <button id="w-max" title="最大化"><svg viewBox="0 0 10 10"><rect x="1.5" y="1.5" width="7" height="7" rx="1.2" /></svg></button>
@@ -50,6 +51,15 @@
         <div class="list" id="list">
           <div class="onboard" id="update" hidden></div>
           <div class="onboard" id="onboard" hidden></div>
+          <div class="bulk-bar" id="bulk-bar" hidden>
+            <span id="bulk-count">0 selected</span>
+            <button type="button" class="link-btn" id="bulk-all">全选</button>
+            <span class="grow"></span>
+            <button type="button" class="btn sm" id="bulk-pause">暂停</button>
+            <button type="button" class="btn sm" id="bulk-resume">继续</button>
+            <button type="button" class="btn sm danger" id="bulk-delete">Delete</button>
+            <button type="button" class="btn sm" id="bulk-done">完成</button>
+          </div>
           <div id="rows"></div>
           <div class="empty" id="empty" hidden>
             <div class="empty-icon"><i data-icon="download"></i></div>
@@ -152,6 +162,7 @@
         <button type="button" data-tab="about"><i data-icon="info"></i>关于</button>
       </nav>
       <div class="set-main">
+        <button type="button" class="sq-btn set-close" id="set-x" title="关闭（Esc）" aria-label="Close settings"><i data-icon="x"></i></button>
         <section data-panel="general">
           <h2>常规</h2>
           <div class="set-group">

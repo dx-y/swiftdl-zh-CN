@@ -78,7 +78,7 @@ pub fn open(app: &AppHandle, label: &str, query: &str, title: &str) -> tauri::Re
             .title(&title)
             // Tall enough for the New download window with every row (it has
             // grown since 0.4.0); the page then shrinks it to what it shows.
-            .inner_size(WINDOW_WIDTH, 470.0)
+            .inner_size(WINDOW_WIDTH, 560.0)
             .resizable(false)
             .maximizable(false)
             .decorations(false)

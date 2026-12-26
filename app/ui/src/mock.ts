@@ -139,7 +139,7 @@ declare global { interface Window { __video?: unknown } }
 
   type Impl = { [K in keyof Commands]: (args: Commands[K][0]) => Commands[K][1] | Promise<Commands[K][1]> };
   const commands: Impl = {
-    get_state: () => ({ items: clone(), settings: { ...settings }, pending: [], version: "0.6.7 (preview)" }),
+    get_state: () => ({ items: clone(), settings: { ...settings }, pending: [], version: "0.6.8 (preview)" }),
     probe_url: async ({ url }) => {
       if (!VIDEO) await new Promise((r) => setTimeout(r, 700));
       const name = decodeURIComponent(new URL(url).pathname.split("/").filter(Boolean).pop() || "download.bin");
@@ -215,7 +215,7 @@ declare global { interface Window { __video?: unknown } }
       { url: "https://example.com/photo1.jpg", name: "photo1.jpg" }, { url: "https://example.com/photo2.jpg", name: "photo2.jpg" },
       { url: "https://example.com/talk.mp4", name: "talk.mp4" }, { url: "https://example.com/data.zip", name: "data.zip" },
       { url: "https://example.com/about", name: "about" },
-    ], open_in_browser: () => {}, add_links: ({ text }: { text: string }) => text.split(/\s+/).filter((t) => /^https?:/i.test(t)).length, show_main: () => {},
+    ], open_in_browser: () => {}, add_links: ({ text }: { text: string }) => text.split(/\s+/).filter((t) => /^(https?:|ftp:|magnet:)/i.test(t)).length, show_main: () => {},
     check_update: () => {
       if (location.search.includes("updateerr")) throw new Error("HTTP status client error (403 rate limit exceeded) for url (https://api.github.com/repos/harshsinghsv/swiftdl/releases/latest)");
       if (location.search.includes("uptodate")) return null;
@@ -256,6 +256,8 @@ declare global { interface Window { __video?: unknown } }
   };
 
   window.__TAURI__ = {
+    dpi: { LogicalSize: class { constructor(public width: number, public height: number) {} } },
+    window: { getCurrentWindow: () => ({ label: "main", setSize: async (size: unknown) => { (window as Window & { __mockSize?: unknown }).__mockSize = size; }, setTitle: async () => {}, minimize: async () => {}, close: async () => {}, toggleMaximize: async () => {}, hide: async () => {}, show: async () => {}, setFocus: async () => {}, isMaximized: async () => false, onResized: async () => () => {} }) },
     core: {
       invoke: async (cmd: string, args: unknown = {}) => {
         const fn = (commands as Record<string, (a: unknown) => unknown>)[cmd];

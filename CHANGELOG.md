@@ -6,12 +6,29 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.6.7-zh.1] - 2026-12-20
-本版为简体中文汉化版，基于上游 v0.6.7（MIT，非官方 fork）。
+## [0.6.8-zh.1] - 2026-12-26
+本版为简体中文汉化版，基于上游 v0.6.8（MIT，非官方 fork）。
 
 - 由 upstream-watch 自动重放 tools/apply-zh.py 的既有文案映射
 - 上游本版新增界面可能仍有英文残留，请按 docs/SYNC-zh-CN.md 第二节补译
 
+
+## [0.6.8] - 2026-12-25
+
+### Added
+- **Select** button: tick several downloads and pause, resume or delete them together.
+- Pasting several links, or a `[01-50]` pattern, shows them for review before downloading. FTP and magnet links work here too.
+- Close button in Settings.
+
+### Changed
+- Progress windows no longer pop up for every download when a batch or queue is running.
+
+### Fixed
+- Sending a download from the browser extension no longer fails with "Argument list too long" on Linux when the site's cookies are large (e.g. YouTube in Firefox): the extension's message is handed to the app through a file instead of the command line (#42).
+- The list title no longer slides under the sort buttons in smaller windows; header buttons shrink to icons instead.
+- The New download dialog now fits its content and scrolls safely when the available window height is smaller (#45).
+- Videos with very long titles keep their file extension, so they no longer download to 100% and then fail to join with "Error opening output files: Invalid argument" (#44).
+- The sort buttons in the header are now the same height as the search button.
 
 ## [0.6.7] - 2026-12-19
 
